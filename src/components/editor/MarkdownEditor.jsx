@@ -1,0 +1,170 @@
+import { useEffect, useRef } from 'react'
+import { useStore } from '../../store/useStore'
+import {
+  countWordsFromPlainText,
+  htmlToMarkdown,
+  titleFromMarkdown,
+} from '../../lib/markdown'
+import {
+  compressImageFileToDataUrl,
+  imageFilesFromDataTransfer,
+  markdownImageSnippet,
+} from '../../lib/imageCompress'
+import { LARGE_EDIT_CHARS, SNAPSHOT_IDLE_MS } from '../../lib/pageHistory'
+
+export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
+  const updatePage = useStore((s) => s.updatePage)
+  const savePageSnapshot = useStore((s) => s.savePageSnapshot)
+  const undoModeSwitch = useStore((s) => s.undoModeSwitch)
+  const redoModeSwitch = useStore((s) => s.redoModeSwitch)
+  const hideSidebarIfFullWidth = useStore((s) => s.hideSidebarIfFullWidth)
+  const spellcheck = useStore((s) => s.spellcheck)
+  const setSelectedWordCount = useStore((s) => s.setSelectedWordCount)
+  const textareaRef = useRef(null)
+  const idleTimerRef = useRef(null)
+  const lastContentRef = useRef(content || '')
+
+  const persist = (newContent, { snapshotLabel } = {}) => {
+    const updates = { content: newContent }
+    if (!isCustomTitle) {
+      updates.title = titleFromMarkdown(newContent)
+    }
+    updatePage(pageId, updates)
+
+    const delta = Math.abs(newContent.length - lastContentRef.current.length)
+    lastContentRef.current = newContent
+
+    if (snapshotLabel) {
+      savePageSnapshot(pageId, { source: 'auto', label: snapshotLabel })
+    } else if (delta >= LARGE_EDIT_CHARS) {
+      savePageSnapshot(pageId, { source: 'auto', label: 'After large edit' })
+    }
+
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current)
+    idleTimerRef.current = setTimeout(() => {
+      savePageSnapshot(pageId, { source: 'auto', label: 'Auto save' })
+    }, SNAPSHOT_IDLE_MS)
+  }
+
+  const insertAtCursor = (snippet, snapshotLabel) => {
+    const el = textareaRef.current
+    const start = el?.selectionStart ?? content.length
+    const end = el?.selectionEnd ?? content.length
+    const before = content.slice(0, start)
+    const after = content.slice(end)
+    const needsLead = before.length > 0 && !/\n\n$/.test(before)
+    const needsTrail = after.length > 0 && !/^\n\n/.test(after)
+    const block =
+      (needsLead ? '\n\n' : '') + snippet + (needsTrail ? '\n\n' : '')
+    const next = before + block + after
+    persist(next, { snapshotLabel })
+    requestAnimationFrame(() => {
+      if (!el) return
+      const pos = before.length + block.length
+      el.selectionStart = el.selectionEnd = pos
+      el.focus()
+    })
+  }
+
+  const handleChange = (e) => {
+    setSelectedWordCount(0)
+    persist(e.target.value)
+  }
+
+  const reportSelection = (el) => {
+    if (!el) return
+    const { selectionStart, selectionEnd, value } = el
+    if (selectionStart === selectionEnd) {
+      setSelectedWordCount(0)
+      return
+    }
+    setSelectedWordCount(
+      countWordsFromPlainText(value.slice(selectionStart, selectionEnd))
+    )
+  }
+
+  const handleKeyDown = (e) => {
+    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return
+    if (e.shiftKey) {
+      if (redoModeSwitch()) e.preventDefault()
+      return
+    }
+    if (useStore.getState().modeSwitchPending && undoModeSwitch()) {
+      e.preventDefault()
+    }
+  }
+
+  const handlePaste = (e) => {
+    const files = imageFilesFromDataTransfer(e.clipboardData)
+    if (files.length) {
+      e.preventDefault()
+      void (async () => {
+        const parts = []
+        for (const file of files) {
+          try {
+            const src = await compressImageFileToDataUrl(file)
+            const alt = (file.name || 'image').replace(/\.[^.]+$/, '')
+            parts.push(markdownImageSnippet(src, alt))
+          } catch (err) {
+            console.error('Image insert failed', err)
+          }
+        }
+        if (parts.length) insertAtCursor(parts.join('\n\n'), 'After image')
+      })()
+      return
+    }
+
+    const html = e.clipboardData?.getData('text/html')
+    if (!html || !html.trim()) return
+    const md = htmlToMarkdown(html)
+    if (!md) return
+    e.preventDefault()
+    const el = e.target
+    const start = el.selectionStart
+    const end = el.selectionEnd
+    const next = content.slice(0, start) + md + content.slice(end)
+    persist(next, md.length >= LARGE_EDIT_CHARS ? { snapshotLabel: 'After paste' } : undefined)
+    requestAnimationFrame(() => {
+      const pos = start + md.length
+      el.selectionStart = el.selectionEnd = pos
+    })
+  }
+
+  useEffect(() => {
+    lastContentRef.current = content || ''
+  }, [pageId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto'
+      textareaRef.current.style.height = textareaRef.current.scrollHeight + 'px'
+    }
+  }, [content])
+
+  useEffect(() => {
+    textareaRef.current?.focus()
+  }, [pageId])
+
+  useEffect(() => {
+    return () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current)
+      setSelectedWordCount(0)
+    }
+  }, [setSelectedWordCount])
+
+  return (
+    <textarea
+      ref={textareaRef}
+      value={content}
+      onChange={handleChange}
+      onPaste={handlePaste}
+      onKeyDown={handleKeyDown}
+      onSelect={(e) => reportSelection(e.currentTarget)}
+      onBlur={() => setSelectedWordCount(0)}
+      onFocus={hideSidebarIfFullWidth}
+      placeholder="Start writing..."
+      spellCheck={spellcheck}
+      className="editor-source min-h-[60vh] w-full resize-none border-none bg-transparent p-0 text-zinc-800 placeholder:text-zinc-300 focus:outline-none focus:ring-0 dark:text-zinc-200 dark:placeholder:text-zinc-700"
+    />
+  )
+}
