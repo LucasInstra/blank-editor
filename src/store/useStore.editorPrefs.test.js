@@ -5,7 +5,6 @@ describe('editor prefs', () => {
   beforeEach(() => {
     useStore.setState({
       editorMode: 'richtext',
-      showBubbleToolbar: true,
       showFixedToolbar: true,
       theme: 'system',
       typeface: 'sans',
@@ -22,9 +21,7 @@ describe('editor prefs', () => {
     expect(useStore.getState().editorMode).toBe('richtext')
   })
 
-  it('toggles bubble and fixed toolbars', () => {
-    useStore.getState().toggleBubbleToolbar()
-    expect(useStore.getState().showBubbleToolbar).toBe(false)
+  it('toggles the formatting toolbar', () => {
     useStore.getState().toggleFixedToolbar()
     expect(useStore.getState().showFixedToolbar).toBe(false)
   })

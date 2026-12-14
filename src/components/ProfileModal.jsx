@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { compressImageFileToDataUrl } from '../lib/imageCompress'
+import { useModalFocus } from '../lib/useModalFocus'
 
 export default function ProfileModal({ onClose }) {
   const profileName = useStore((s) => s.profileName)
@@ -11,17 +12,7 @@ export default function ProfileModal({ onClose }) {
   const [avatar, setAvatar] = useState(profileAvatar || null)
   const [busy, setBusy] = useState(false)
   const fileRef = useRef(null)
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  const dialogRef = useModalFocus(onClose)
 
   const display = name.trim() || 'Local'
 
@@ -60,8 +51,10 @@ export default function ProfileModal({ onClose }) {
         onClick={onClose}
       />
       <form
+        ref={dialogRef}
+        tabIndex={-1}
         onSubmit={save}
-        className="relative w-full max-w-[460px] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900"
+        className="relative w-full max-w-[460px] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
       >
         <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
           <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-50">Profile</h2>

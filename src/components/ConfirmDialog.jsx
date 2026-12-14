@@ -1,18 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
-
-function useEscape(onClose) {
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-}
+import { useModalFocus } from '../lib/useModalFocus'
 
 export function ConfirmDialog({
   title,
@@ -23,7 +11,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }) {
-  useEscape(onCancel)
+  const dialogRef = useModalFocus(onCancel)
   return (
     <div
       className="fixed inset-0 z-[110] flex items-center justify-center p-4"
@@ -37,7 +25,11 @@ export function ConfirmDialog({
         className="absolute inset-0 bg-zinc-950/40 backdrop-blur-[2px]"
         onClick={onCancel}
       />
-      <div className="relative w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
+      >
         <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">{title}</h2>
         {message && (
           <p className="mt-2 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">{message}</p>
@@ -52,7 +44,6 @@ export function ConfirmDialog({
           </button>
           <button
             type="button"
-            autoFocus
             onClick={onConfirm}
             className={clsx(
               'rounded-md px-3 py-1.5 text-sm font-medium text-white transition-colors',
@@ -81,7 +72,7 @@ export function PromptDialog({
 }) {
   const [value, setValue] = useState(initialValue)
   const inputRef = useRef(null)
-  useEscape(onCancel)
+  const dialogRef = useModalFocus(onCancel)
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -112,8 +103,10 @@ export function PromptDialog({
         onClick={onCancel}
       />
       <form
+        ref={dialogRef}
+        tabIndex={-1}
         onSubmit={submit}
-        className="relative w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-zinc-800 dark:bg-zinc-900"
+        className="relative w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
       >
         <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">{title}</h2>
         {label && (

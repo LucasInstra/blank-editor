@@ -13,6 +13,8 @@ const pendingWrites = new Map()
 let flushTimer = null
 let flushPromise = null
 
+const fallbackKey = (name) => `${name}:fallback`
+
 function getDB() {
   if (!dbPromise) {
     dbPromise = openDB(DB_NAME, DB_VERSION, {
@@ -82,6 +84,31 @@ function announceWrite(name) {
   }
 }
 
+/**
+ * createJSONStorage parses the returned string with JSON.parse and turns a
+ * parse error into a rejected hydration. Validate here so corrupt values are
+ * dropped with a warning instead of leaving the app stuck on "Loading…".
+ */
+function validStored(raw, name) {
+  if (raw == null) return null
+  if (typeof raw !== 'string') return raw
+  try {
+    JSON.parse(raw)
+    return raw
+  } catch (err) {
+    console.warn(`[storage] dropping corrupt persisted value for "${name}"`, err)
+    return null
+  }
+}
+
+function writeFallback(entries) {
+  for (const [name, value] of entries) {
+    legacySet(name, value)
+    legacySet(fallbackKey(name), '1')
+  }
+  for (const [name] of entries) announceWrite(name)
+}
+
 async function flushPendingWrites() {
   flushTimer = null
   if (pendingWrites.size === 0) return
@@ -91,21 +118,24 @@ async function flushPendingWrites() {
   let db
   try {
     db = await getDB()
-  } catch {
-    for (const [name, value] of entries) legacySet(name, value)
+  } catch (err) {
+    console.warn('[storage] IndexedDB unavailable, keeping localStorage fallback', err)
+    writeFallback(entries)
     return
   }
 
   try {
     const tx = db.transaction(STORE_NAME, 'readwrite')
-    for (const [name, value] of entries) {
-      tx.store.put(value, name)
-      legacyRemove(name)
-    }
+    for (const [name, value] of entries) tx.store.put(value, name)
     await tx.done
+    for (const [name] of entries) {
+      legacyRemove(name)
+      legacyRemove(fallbackKey(name))
+    }
     for (const [name] of entries) announceWrite(name)
-  } catch {
-    for (const [name, value] of entries) legacySet(name, value)
+  } catch (err) {
+    console.warn('[storage] IndexedDB write failed, keeping localStorage fallback', err)
+    writeFallback(entries)
   }
 }
 
@@ -114,42 +144,105 @@ export function flushPersistedWrites() {
     clearTimeout(flushTimer)
     flushTimer = null
   }
-  flushPromise = flushPendingWrites()
+  const run = () => flushPendingWrites()
+  flushPromise = flushPromise ? flushPromise.then(run, run) : run()
   return flushPromise
 }
 
+/**
+ * Copy pending writes synchronously to localStorage before the page goes away.
+ * IndexedDB transactions started during unload are not guaranteed to commit,
+ * so the fallback copy (marked with ":fallback") is what getItem reads next time.
+ */
+function preservePendingForUnload() {
+  if (pendingWrites.size === 0) return
+  for (const [name, value] of pendingWrites.entries()) {
+    legacySet(name, value)
+    legacySet(fallbackKey(name), '1')
+  }
+}
+
+function handleLifecycleFlush() {
+  preservePendingForUnload()
+  void flushPersistedWrites()
+}
+
 if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', () => {
-    void flushPersistedWrites()
-  })
+  window.addEventListener('pagehide', handleLifecycleFlush)
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') handleLifecycleFlush()
+    })
+  }
 }
 
 /**
  * Zustand persist storage backed by IndexedDB (blank.page-style document store).
  * Writes are coalesced (100ms) so fast typing does not hammer IndexedDB or spam
- * other tabs. The legacy localStorage entry is migrated on first read and
- * removed after the first successful IndexedDB write. Falls back to
- * localStorage when IndexedDB is unavailable (private mode, tests, locked-down
- * browsers).
+ * other tabs. A legacy localStorage entry is migrated on first read. Whenever
+ * IndexedDB fails or the tab unloads, a newer localStorage copy marked as
+ * fallback takes precedence on the next read and is promoted back to IndexedDB.
  */
 export const idbStorage = {
   async getItem(name) {
     if (pendingWrites.has(name)) return pendingWrites.get(name)
-    if (flushPromise) await flushPromise
+
+    // Emergency/fallback copy wins over possibly stale IndexedDB data.
+    if (legacyGet(fallbackKey(name)) === '1') {
+      const fallback = validStored(legacyGet(name), name)
+      if (fallback != null) {
+        try {
+          const db = await getDB()
+          await db.put(STORE_NAME, fallback, name)
+          legacyRemove(name)
+          legacyRemove(fallbackKey(name))
+        } catch {
+          // Keep using the localStorage fallback while IndexedDB is unavailable.
+        }
+        return fallback
+      }
+      legacyRemove(name)
+      legacyRemove(fallbackKey(name))
+    }
+
+    if (flushPromise) {
+      try {
+        await flushPromise
+      } catch {
+        // handled inside flushPendingWrites
+      }
+    }
+
     try {
       const db = await getDB()
       const value = await db.get(STORE_NAME, name)
-      if (value != null) return value
+      if (value != null) {
+        const valid = validStored(value, name)
+        if (valid != null) return valid
+        try {
+          await db.delete(STORE_NAME, name)
+        } catch {
+          // ignore delete failures
+        }
+        return null
+      }
       const legacy = legacyGet(name)
       if (legacy != null) {
-        await db.put(STORE_NAME, legacy, name)
         legacyRemove(name)
-        return legacy
+        const valid = validStored(legacy, name)
+        if (valid == null) return null
+        try {
+          await db.put(STORE_NAME, valid, name)
+        } catch {
+          legacySet(name, valid)
+          legacySet(fallbackKey(name), '1')
+        }
+        return valid
       }
       return null
     } catch (err) {
       console.warn('[storage] IndexedDB unavailable, using localStorage fallback', err)
-      return legacyGet(name)
+      return validStored(legacyGet(name), name)
     }
   },
 
@@ -158,7 +251,7 @@ export const idbStorage = {
     if (flushTimer) clearTimeout(flushTimer)
     flushTimer = setTimeout(() => {
       flushTimer = null
-      flushPromise = flushPendingWrites()
+      flushPersistedWrites()
     }, WRITE_DEBOUNCE_MS)
     return Promise.resolve()
   },
@@ -169,9 +262,11 @@ export const idbStorage = {
       const db = await getDB()
       await db.delete(STORE_NAME, name)
       legacyRemove(name)
+      legacyRemove(fallbackKey(name))
       announceWrite(name)
     } catch {
       legacyRemove(name)
+      legacyRemove(fallbackKey(name))
     }
   },
 }

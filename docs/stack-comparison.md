@@ -30,8 +30,12 @@ no-backend app.
 
 ## Verification
 
-- Unit tests: `src/lib/persistStorage.test.js`, `src/lib/markdown.test.js`,
-  `src/store/useStore.pages.test.js`.
+- Unit tests: `src/lib/persistStorage.test.js` (localStorage fallback),
+  `src/lib/persistStorage.idb.test.js` (fake-indexeddb: legacy migration, write
+  coalescing, fallback precedence, lifecycle copy, corrupt JSON, BroadcastChannel),
+  `src/lib/markdown.test.js` (marked rendering + DOMPurify sanitization) and
+  `src/store/useStore.pages.test.js` (Zod normalization, merge preserving the tab's
+  active page).
 - Browser smoke checks (headless Chrome): IndexedDB payload, reload restore, legacy
   `localStorage` migration, two-tab BroadcastChannel sync, marked preview rendering,
   HTML sanitization, and bundle chunk sizes from `npm run build`.

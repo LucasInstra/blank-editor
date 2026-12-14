@@ -1,23 +1,13 @@
-import { useEffect } from 'react'
 import { ChevronRight, Download, X } from 'lucide-react'
 import { useStore } from '../store/useStore'
+import { useModalFocus } from '../lib/useModalFocus'
 
 const rowButton =
   'flex w-full items-center justify-between rounded-md py-2.5 text-left text-sm font-medium text-zinc-700 transition-colors hover:text-zinc-950 dark:text-zinc-100 dark:hover:text-white'
 
 export default function AccountModal({ onClose, onEditProfile, onExportPages, onDeleteAll }) {
   const pageCount = useStore((s) => s.pages.length)
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  const dialogRef = useModalFocus(onClose)
 
   return (
     <div
@@ -32,7 +22,11 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
         className="absolute inset-0 bg-zinc-950/40 backdrop-blur-[1px] dark:bg-black/60"
         onClick={onClose}
       />
-      <div className="relative w-full max-w-[460px] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative w-full max-w-[460px] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
+      >
         <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
           <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-50">Account</h2>
           <button

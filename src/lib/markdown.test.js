@@ -67,6 +67,16 @@ describe('markdownToSafeHtml', () => {
     expect(html).toContain('href="https://example.com"')
   })
 
+  it('strips inline styles and form elements', () => {
+    const html = markdownToSafeHtml(
+      '<p style="color:red">styled</p>\n\n<form action="/x"><button>go</button></form>'
+    )
+    expect(html).not.toContain('style=')
+    expect(html).not.toContain('<form')
+    expect(html).not.toContain('<button')
+    expect(html).toContain('styled')
+  })
+
   it('returns an empty string for empty input', () => {
     expect(markdownToSafeHtml('')).toBe('')
     expect(markdownToSafeHtml(null)).toBe('')

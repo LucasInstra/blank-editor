@@ -6,6 +6,8 @@ import { subscribeToExternalWrites } from './lib/persistStorage'
 // The TipTap editor is the largest dependency; load it after the shell paints.
 const Editor = lazy(() => import('./components/Editor'))
 
+const HYDRATION_TIMEOUT_MS = 2000
+
 function App() {
   const [ready, setReady] = useState(() => useStore.persist.hasHydrated())
   const [syncVersion, setSyncVersion] = useState(0)
@@ -13,9 +15,11 @@ function App() {
   useEffect(() => {
     let cancelled = false
     let unsub = null
+    let timeoutId = null
     const finish = () => {
       if (cancelled) return
       cancelled = true
+      if (timeoutId) clearTimeout(timeoutId)
       unsub?.()
       useStore.getState().initStore()
       setReady(true)
@@ -25,23 +29,32 @@ function App() {
       return undefined
     }
     unsub = useStore.persist.onFinishHydration(finish)
+    // Storage corruption or a rejected hydrate never fires onFinishHydration;
+    // fall through to a working local editor instead of an endless loader.
+    timeoutId = setTimeout(() => {
+      if (!cancelled && !useStore.persist.hasHydrated()) {
+        console.warn('[store] hydration timed out; continuing with local state')
+        finish()
+      }
+    }, HYDRATION_TIMEOUT_MS)
     return () => {
       cancelled = true
+      if (timeoutId) clearTimeout(timeoutId)
       unsub?.()
     }
   }, [])
 
   // Another tab wrote the IndexedDB store: reload pages/preferences here and
-  // bump a React-only counter so the editor shows the fresh content.
-  useEffect(
-    () =>
-      subscribeToExternalWrites(() => {
-        void useStore.persist.rehydrate().then(() => {
-          setSyncVersion((v) => v + 1)
-        })
-      }),
-    []
-  )
+  // bump a React-only counter so the editor shows the fresh content. Only
+  // listen after initial hydration so the two runs never overlap.
+  useEffect(() => {
+    if (!ready) return undefined
+    return subscribeToExternalWrites(() => {
+      void useStore.persist.rehydrate().then(() => {
+        setSyncVersion((v) => v + 1)
+      })
+    })
+  }, [ready])
 
   if (!ready) {
     return (

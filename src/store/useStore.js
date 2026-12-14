@@ -29,7 +29,7 @@ const PageSchema = z
     title: z.string().catch(''),
     content: z.string().catch(''),
     updatedAt: z.number().finite().catch(0),
-    createdAt: z.number().finite().optional(),
+    createdAt: z.number().finite().nullable().catch(null),
     pinnedAt: z.number().finite().nullable().catch(null),
     isCustomTitle: z.boolean().catch(false),
     goalType: z.enum(['word', 'character']).nullable().catch(null),
@@ -56,18 +56,19 @@ function normalizePage(page) {
 
 export function normalizePersisted(persisted) {
   if (!persisted || typeof persisted !== 'object') return persisted
-  return {
+  const normalized = {
     ...persisted,
-    pages: Array.isArray(persisted.pages)
-      ? persisted.pages.map(normalizePage).filter(Boolean)
-      : [],
     pageSnapshots:
       persisted.pageSnapshots && typeof persisted.pageSnapshots === 'object'
         ? persisted.pageSnapshots
         : {},
     counterMode: persisted.counterMode === 'characters' ? 'characters' : 'words',
-    groupPagesBy: persisted.groupPagesBy === 'date' ? 'date' : 'none',
   }
+  // Only replace pages when the stored value actually has a pages array.
+  if (Array.isArray(persisted.pages)) {
+    normalized.pages = persisted.pages.map(normalizePage).filter(Boolean)
+  }
+  return normalized
 }
 
 export const useStore = create(
@@ -87,10 +88,8 @@ export const useStore = create(
       showCounter: false,
       pageWidth: 'standard',
       counterMode: 'words',
-      groupPagesBy: 'none',
 
       editorMode: 'richtext',
-      showBubbleToolbar: true,
       showFixedToolbar: true,
 
       theme: 'system',
@@ -111,8 +110,6 @@ export const useStore = create(
       toggleCounter: () => set((state) => ({ showCounter: !state.showCounter })),
       setCounterMode: (counterMode) =>
         set({ counterMode: counterMode === 'characters' ? 'characters' : 'words' }),
-      setGroupPagesBy: (groupPagesBy) =>
-        set({ groupPagesBy: groupPagesBy === 'date' ? 'date' : 'none' }),
       setTheme: (theme) => set({ theme }),
       setTypeface: (typeface) => set({ typeface }),
       setTextSize: (textSize) => set({ textSize }),
@@ -176,8 +173,6 @@ export const useStore = create(
       },
 
       setEditorMode: (mode) => set({ editorMode: mode }),
-      toggleBubbleToolbar: () =>
-        set((state) => ({ showBubbleToolbar: !state.showBubbleToolbar })),
       toggleFixedToolbar: () =>
         set((state) => ({ showFixedToolbar: !state.showFixedToolbar })),
 
@@ -484,7 +479,6 @@ export const useStore = create(
           activePageId: keepActive ?? normalized.activePageId ?? current.activePageId,
           pageSnapshots: normalized.pageSnapshots || current.pageSnapshots,
           counterMode: normalized.counterMode || current.counterMode,
-          groupPagesBy: normalized.groupPagesBy || current.groupPagesBy,
         }
       },
       partialize: (state) => ({
@@ -495,9 +489,7 @@ export const useStore = create(
         showCounter: state.showCounter,
         pageWidth: state.pageWidth,
         counterMode: state.counterMode,
-        groupPagesBy: state.groupPagesBy,
         editorMode: state.editorMode,
-        showBubbleToolbar: state.showBubbleToolbar,
         showFixedToolbar: state.showFixedToolbar,
         theme: state.theme,
         typeface: state.typeface,

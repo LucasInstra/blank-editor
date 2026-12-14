@@ -141,6 +141,8 @@ export default function Layout({ children }) {
       setShowMoreMenu(false)
       setShowShareMenu(false)
       setShowPageMenu(false)
+      setShowShortcuts(false)
+      setShowHistory(false)
       setIsFocusMode(true)
       showToast('Focus mode on · Esc to exit')
     }
@@ -177,6 +179,9 @@ export default function Layout({ children }) {
       state.exitPreview()
       return
     }
+    setShowMoreMenu(false)
+    setShowShareMenu(false)
+    setShowPageMenu(false)
     state.setPreviewSnapshot(null)
     state.setPreviewMarkdown(!state.previewMarkdown)
   }, [])
@@ -408,7 +413,7 @@ export default function Layout({ children }) {
           setShowMoreMenu(true)
           break
         case 'shortcuts':
-          setShowShortcuts(true)
+          setShowShortcuts((v) => !v)
           break
         case 'delete-pages':
           if (state.activePageId) requestDelete(state.activePageId)
@@ -688,8 +693,8 @@ export default function Layout({ children }) {
   }
 
   const panelPadding = clsx(
-    showHistory && 'xl:pr-[340px]',
-    showShortcuts && 'xl:pr-[330px]'
+    showHistory && !isFocusMode && 'xl:pr-[340px]',
+    showShortcuts && !isFocusMode && 'xl:pr-[330px]'
   )
 
   return (
@@ -704,6 +709,8 @@ export default function Layout({ children }) {
             pc: ['Ctrl', 'S'],
           })})`}
           onClick={toggleSidebar}
+          aria-hidden={chromeHidden || undefined}
+          tabIndex={chromeHidden ? -1 : undefined}
           className={clsx(
             'fixed left-2.5 top-1.5 z-[55] md:top-[6px]',
             headerButton,
@@ -736,9 +743,9 @@ export default function Layout({ children }) {
           <header
             data-testid="editor-header"
             onFocusCapture={() => setChromeHidden(false)}
-            {...(chromeHidden && !isPreviewing ? { inert: '' } : {})}
+            inert={chromeHidden && !isPreviewing}
             className={clsx(
-              'sticky top-0 z-40 flex h-12 shrink-0 select-none items-center gap-1 bg-[#fbfaf8]/85 px-2.5 backdrop-blur-sm transition-opacity duration-300 dark:bg-zinc-900/85',
+              'sticky top-0 z-[52] flex h-12 shrink-0 select-none items-center gap-1 bg-[#fbfaf8]/85 px-2.5 backdrop-blur-sm transition-opacity duration-300 dark:bg-zinc-900/85',
               chromeHidden && !isPreviewing && 'pointer-events-none opacity-0'
             )}
           >

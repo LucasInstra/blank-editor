@@ -25,7 +25,6 @@ describe('page actions', () => {
       previewMarkdown: false,
       previewSnapshot: null,
       counterMode: 'words',
-      groupPagesBy: 'none',
     })
   })
 
@@ -70,13 +69,55 @@ describe('page actions', () => {
     expect(useStore.getState().pages[0]).toMatchObject({ goalType: null, goalValue: null })
   })
 
-  it('sets counter mode and page grouping', () => {
+  it('sets counter mode', () => {
     useStore.getState().setCounterMode('characters')
     expect(useStore.getState().counterMode).toBe('characters')
     useStore.getState().setCounterMode('garbage')
     expect(useStore.getState().counterMode).toBe('words')
-    useStore.getState().setGroupPagesBy('date')
-    expect(useStore.getState().groupPagesBy).toBe('date')
+  })
+
+  it('keeps a page whose createdAt is null or invalid', () => {
+    const normalized = normalizePersisted({
+      pages: [
+        page('a', { createdAt: null, content: 'keep me' }),
+        page('b', { createdAt: 'not-a-number' }),
+      ],
+    })
+    expect(normalized.pages).toHaveLength(2)
+    expect(normalized.pages[0].content).toBe('keep me')
+    expect(normalized.pages[0].createdAt).toBe(1)
+  })
+
+  it('does not wipe current pages when the stored state has no pages array', () => {
+    const normalized = normalizePersisted({ theme: 'dark' })
+    expect(normalized.pages).toBeUndefined()
+    const options = useStore.persist.getOptions()
+    const current = {
+      ...useStore.getState(),
+      activePageId: 'b',
+      pages: [page('a'), page('b')],
+    }
+    const merged = options.merge({ theme: 'dark' }, current)
+    expect(merged.pages.map((p) => p.id)).toEqual(['a', 'b'])
+    expect(merged.theme).toBe('dark')
+  })
+
+  it('merge keeps the current tab active page and takes remote page content', () => {
+    const options = useStore.persist.getOptions()
+    const current = {
+      ...useStore.getState(),
+      activePageId: 'b',
+      pages: [page('a'), page('b', { content: 'local b' })],
+    }
+    const merged = options.merge(
+      {
+        pages: [page('a', { content: 'remote a' }), page('b', { content: 'remote b' })],
+        activePageId: 'a',
+      },
+      current
+    )
+    expect(merged.activePageId).toBe('b')
+    expect(merged.pages.find((p) => p.id === 'b').content).toBe('remote b')
   })
 
   it('preview snapshot state is transient and cleared by restore', () => {

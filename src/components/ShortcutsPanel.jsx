@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import RightPanel from './RightPanel'
 import { SHORTCUT_GROUPS } from '../lib/shortcuts'
 import { isApplePlatform } from '../lib/platform'
+import { useStore } from '../store/useStore'
 
 function KeyCaps({ keys }) {
   if (!keys) return null
@@ -20,7 +21,24 @@ function KeyCaps({ keys }) {
   )
 }
 
+function itemLabel(item, toggles) {
+  switch (item.id) {
+    case 'formatting-toolbar':
+      return toggles.showFixedToolbar ? 'Hide formatting' : 'Show formatting'
+    case 'counter':
+      return toggles.showCounter ? 'Hide counter' : 'Show counter'
+    case 'spellcheck':
+      return toggles.spellcheck ? 'Hide spellcheck' : 'Show spellcheck'
+    default:
+      return item.label
+  }
+}
+
 export default function ShortcutsPanel({ onClose, onAction }) {
+  const showFixedToolbar = useStore((s) => s.showFixedToolbar)
+  const showCounter = useStore((s) => s.showCounter)
+  const spellcheck = useStore((s) => s.spellcheck)
+  const toggles = { showFixedToolbar, showCounter, spellcheck }
   return (
     <RightPanel title="Shortcuts" onClose={onClose} width={330}>
       <div className="space-y-4 px-2 py-1">
@@ -40,7 +58,8 @@ export default function ShortcutsPanel({ onClose, onAction }) {
                       onClick={() => {
                         if (!clickable) return
                         onAction(item.id)
-                        onClose()
+                        // The Shortcuts row toggles the panel itself; let onAction handle it.
+                        if (item.id !== 'shortcuts') onClose()
                       }}
                       className={clsx(
                         'flex w-full items-center justify-between gap-4 rounded-md px-2 py-1.5 text-left text-sm font-medium',
@@ -49,7 +68,7 @@ export default function ShortcutsPanel({ onClose, onAction }) {
                           : 'cursor-default text-zinc-600 dark:text-zinc-400'
                       )}
                     >
-                      <span>{item.label}</span>
+                      <span>{itemLabel(item, toggles)}</span>
                       <KeyCaps keys={item.keys} />
                     </button>
                   </li>

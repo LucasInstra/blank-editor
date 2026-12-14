@@ -20,7 +20,10 @@ marked.setOptions({ gfm: true, breaks: false })
 export function markdownToSafeHtml(markdown) {
   try {
     const html = marked.parse(markdown || '')
-    return DOMPurify.sanitize(typeof html === 'string' ? html : '')
+    return DOMPurify.sanitize(typeof html === 'string' ? html : '', {
+      FORBID_TAGS: ['style', 'form', 'button', 'textarea', 'select', 'option'],
+      FORBID_ATTR: ['style'],
+    })
   } catch {
     return ''
   }
