@@ -3,6 +3,7 @@ import { Check } from 'lucide-react'
 import clsx from 'clsx'
 import { useStore } from '../store/useStore'
 import { formatStatLabel, getTextStats } from '../lib/wordStats'
+import { registerEscape } from '../lib/escapeStack'
 
 const STAT_TO_GOAL = { wordCount: 'word', characterCount: 'character' }
 const GOAL_TO_STAT = { word: 'wordCount', character: 'characterCount' }
@@ -104,18 +105,13 @@ function CounterPill({ page, stats, onToast }) {
     return () => cancelAnimationFrame(frame)
   }, [editing])
 
-  // Escape closes the goal editor, then the menu, before the global ladder runs.
+  // Escape closes the goal editor, then the menu, before lower layers.
   useEffect(() => {
-    if (!open) return
-    const onKey = (e) => {
-      if (e.key !== 'Escape') return
-      e.preventDefault()
-      e.stopPropagation()
+    if (!open) return undefined
+    return registerEscape(() => {
       if (editing) setEditing(false)
       else setOpen(false)
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    })
   }, [open, editing])
 
   const openGoalEditor = () => {

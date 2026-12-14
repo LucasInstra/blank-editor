@@ -4,6 +4,7 @@ import { MoreHorizontal, Plus, Search } from 'lucide-react'
 import clsx from 'clsx'
 import { useStore } from '../store/useStore'
 import PageMenu from './PageMenu'
+import { registerEscape } from '../lib/escapeStack'
 
 const ACCOUNT_MENU_ROW =
   'flex w-full items-center rounded-md px-3 py-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800/60'
@@ -56,18 +57,13 @@ export default function Sidebar({
     }
   }, [menu])
 
-  // Escape closes sidebar menus before the global ladder (preview, panels, focus).
+  // Escape closes sidebar menus before lower layers (preview, panels, focus).
   useEffect(() => {
-    if (!menu && !accountMenu) return
-    const onKey = (e) => {
-      if (e.key !== 'Escape') return
-      e.preventDefault()
-      e.stopPropagation()
+    if (!menu && !accountMenu) return undefined
+    return registerEscape(() => {
       if (menu) setMenu(null)
       else setAccountMenu(false)
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    })
   }, [menu, accountMenu])
 
   const { pinned, unpinned } = useMemo(() => {

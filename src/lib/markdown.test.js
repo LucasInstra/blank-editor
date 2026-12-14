@@ -77,6 +77,11 @@ describe('markdownToSafeHtml', () => {
     expect(html).toContain('styled')
   })
 
+  it('renders TipTap underline syntax as <u>', () => {
+    expect(markdownToSafeHtml('++hi++')).toContain('<u>hi</u>')
+    expect(markdownToSafeHtml('a ++bold++ b')).toContain('<u>bold</u>')
+  })
+
   it('returns an empty string for empty input', () => {
     expect(markdownToSafeHtml('')).toBe('')
     expect(markdownToSafeHtml(null)).toBe('')

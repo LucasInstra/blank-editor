@@ -99,6 +99,27 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
       const el = e.currentTarget
       const start = el.selectionStart
       const end = el.selectionEnd
+      if (start !== end) {
+        // Indent/outdent every line touched by the selection instead of replacing it.
+        e.preventDefault()
+        const selStart = content.lastIndexOf('\n', start - 1) + 1
+        const nextBreak = content.indexOf('\n', end)
+        const selEnd = nextBreak === -1 ? content.length : nextBreak
+        const block = content.slice(selStart, selEnd)
+        const lines = block
+          .split('\n')
+          .map((line) =>
+            e.shiftKey ? (line.startsWith('  ') ? line.slice(2) : line) : `  ${line}`
+          )
+        const nextBlock = lines.join('\n')
+        const next = content.slice(0, selStart) + nextBlock + content.slice(selEnd)
+        persist(next)
+        requestAnimationFrame(() => {
+          el.selectionStart = selStart
+          el.selectionEnd = selStart + nextBlock.length
+        })
+        return
+      }
       if (e.shiftKey) {
         const lineStart = content.lastIndexOf('\n', start - 1) + 1
         if (content.slice(lineStart, lineStart + 2) !== '  ') return

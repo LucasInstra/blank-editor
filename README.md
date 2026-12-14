@@ -17,7 +17,7 @@ A minimalist, distraction-free writing app for the browser. No accounts, no serv
 - **Local account and profile**: sidebar account menu (Account, Export pages), Account modal (storage, page count, Edit profile, Export pages, Delete all pages) and Profile modal (local avatar and name)
 - **Word counter** with selection count, Words/Characters switch, reading time, and per-page word or character goals with a progress bar and confetti
 - **Focus mode** (`Ctrl+.`) and full screen (`Ctrl+Shift+F`); the header fades while you type and returns when you reach the top edge
-- **Import and export**: import or drag-and-drop `.md`/`.txt`, export Markdown, HTML, plain text, JPG, PDF, and export all pages as a Markdown `.zip`
+- **Import and export**: drag-and-drop `.md`/`.txt` files to import, export Markdown, HTML, plain text, JPG, PDF (Share menu and page menu), and export all pages as a Markdown `.zip`
 - **Keyboard shortcuts panel** (`Ctrl+Shift+K`) with clickable actions
 
 ## Keyboard shortcuts

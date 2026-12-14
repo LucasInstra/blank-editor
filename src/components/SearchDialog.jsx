@@ -3,6 +3,7 @@ import { FileText, Search } from 'lucide-react'
 import clsx from 'clsx'
 import { useStore } from '../store/useStore'
 import { pageSearchGroups } from '../lib/searchPages'
+import { registerEscape } from '../lib/escapeStack'
 
 function HighlightedSnippet({ snippet }) {
   if (!snippet) return null
@@ -45,18 +46,22 @@ function SearchDialogContent({ onClose }) {
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => inputRef.current?.focus())
-    const onKey = (e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      cancelAnimationFrame(frame)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [onClose])
+    return () => cancelAnimationFrame(frame)
+  }, [])
+
+  // First Escape clears the query, the next one closes the dialog.
+  useEffect(
+    () =>
+      registerEscape(() => {
+        if (query.length > 0) {
+          setQuery('')
+          setSelectedIndex(0)
+        } else {
+          onClose()
+        }
+      }),
+    [query, onClose]
+  )
 
   const choose = (row) => {
     if (!row) return
@@ -76,11 +81,6 @@ function SearchDialogContent({ onClose }) {
       choose(rows[selectedIndex])
     } else if (e.key === 'Tab') {
       e.preventDefault()
-    } else if (e.key === 'Escape' && query.length > 0) {
-      e.preventDefault()
-      e.stopPropagation()
-      setQuery('')
-      setSelectedIndex(0)
     }
   }
 

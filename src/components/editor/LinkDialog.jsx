@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { registerEscape } from '../../lib/escapeStack'
 
 function normalizeUrl(raw) {
   const trimmed = (raw || '').trim()
@@ -41,16 +42,7 @@ export default function LinkDialog({ editor, onClose }) {
     return () => cancelAnimationFrame(frame)
   }, [initial.selected, collapsedExisting])
 
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  useEffect(() => registerEscape(onClose), [onClose])
 
   const apply = (e) => {
     e?.preventDefault()

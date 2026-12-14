@@ -83,6 +83,7 @@ export const useStore = create(
       modeUndoStack: [],
       modeRedoStack: [],
       modeSwitchPending: false,
+      modeSwitchPendingPageId: null,
 
       isSidebarOpen: false,
       showCounter: false,
@@ -162,6 +163,7 @@ export const useStore = create(
             modeUndoStack: [entry, ...state.modeUndoStack].slice(0, MAX_MODE_UNDO),
             modeRedoStack: [],
             modeSwitchPending: true,
+            modeSwitchPendingPageId: page.id,
             selectedWordCount: 0,
             selectedCharacterCount: 0,
             previewMarkdown: false,
@@ -169,7 +171,13 @@ export const useStore = create(
           })
           return
         }
-        set({ editorMode: nextMode, selectedWordCount: 0, selectedCharacterCount: 0 })
+        set({
+          editorMode: nextMode,
+          modeSwitchPending: false,
+          modeSwitchPendingPageId: null,
+          selectedWordCount: 0,
+          selectedCharacterCount: 0,
+        })
       },
 
       setEditorMode: (mode) => set({ editorMode: mode }),
@@ -226,6 +234,9 @@ export const useStore = create(
             pageSnapshots: restSnaps,
             modeUndoStack: state.modeUndoStack.filter((e) => e.pageId !== id),
             modeRedoStack: state.modeRedoStack.filter((e) => e.pageId !== id),
+            ...(state.modeSwitchPendingPageId === id
+              ? { modeSwitchPending: false, modeSwitchPendingPageId: null }
+              : {}),
             selectedWordCount: 0,
             selectedCharacterCount: 0,
             previewMarkdown: false,
@@ -242,6 +253,8 @@ export const useStore = create(
           pageSnapshots: {},
           modeUndoStack: [],
           modeRedoStack: [],
+          modeSwitchPending: false,
+          modeSwitchPendingPageId: null,
           previewMarkdown: false,
           previewSnapshot: null,
           selectedWordCount: 0,
@@ -251,12 +264,23 @@ export const useStore = create(
       },
 
       updatePage: (id, updates) =>
-        set((state) => ({
-          pages: state.pages.map((p) =>
-            p.id === id ? { ...p, ...updates, updatedAt: Date.now() } : p
-          ),
-          ...(updates.content !== undefined ? { modeSwitchPending: false } : {}),
-        })),
+        set((state) => {
+          const contentChanged = updates.content !== undefined
+          return {
+            pages: state.pages.map((p) =>
+              p.id === id ? { ...p, ...updates, updatedAt: Date.now() } : p
+            ),
+            // Editing content invalidates any pending mode-switch undo for the page.
+            ...(contentChanged
+              ? {
+                  modeSwitchPending: false,
+                  modeSwitchPendingPageId: null,
+                  modeUndoStack: state.modeUndoStack.filter((e) => e.pageId !== id),
+                  modeRedoStack: state.modeRedoStack.filter((e) => e.pageId !== id),
+                }
+              : {}),
+          }
+        }),
 
       renamePage: (id, title) =>
         set((state) => {
@@ -324,6 +348,8 @@ export const useStore = create(
           selectedCharacterCount: 0,
           previewMarkdown: false,
           previewSnapshot: null,
+          modeSwitchPending: false,
+          modeSwitchPendingPageId: null,
         }),
 
       toggleSidebar: () => set((state) => ({ isSidebarOpen: !state.isSidebarOpen })),
@@ -387,8 +413,14 @@ export const useStore = create(
 
       undoModeSwitch: () => {
         const state = get()
-        if (!state.modeSwitchPending) return false
         const pageId = state.activePageId
+        if (
+          !state.modeSwitchPending ||
+          pageId === null ||
+          state.modeSwitchPendingPageId !== pageId
+        ) {
+          return false
+        }
         const idx = state.modeUndoStack.findIndex((e) => e.pageId === pageId)
         if (idx < 0) return false
         const entry = state.modeUndoStack[idx]
@@ -405,6 +437,7 @@ export const useStore = create(
           modeUndoStack: nextUndo,
           modeRedoStack: [redoEntry, ...state.modeRedoStack].slice(0, MAX_MODE_UNDO),
           modeSwitchPending: false,
+          modeSwitchPendingPageId: null,
           externalContentVersion: state.externalContentVersion + 1,
           pages: state.pages.map((p) =>
             p.id === pageId
@@ -434,6 +467,7 @@ export const useStore = create(
           modeRedoStack: nextRedo,
           modeUndoStack: [undoEntry, ...state.modeUndoStack].slice(0, MAX_MODE_UNDO),
           modeSwitchPending: false,
+          modeSwitchPendingPageId: null,
           externalContentVersion: state.externalContentVersion + 1,
           pages: state.pages.map((p) =>
             p.id === pageId

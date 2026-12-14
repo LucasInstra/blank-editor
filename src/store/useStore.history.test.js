@@ -39,6 +39,31 @@ describe('page snapshots and mode undo', () => {
     expect(useStore.getState().pageSnapshots.p1).toHaveLength(1)
   })
 
+  it('does not restore stale content after the page was edited or switched', () => {
+    useStore.setState({
+      pages: [
+        { id: 'a', title: 'A', content: 'A1', updatedAt: 1, isCustomTitle: false },
+        { id: 'b', title: 'B', content: 'B1', updatedAt: 1, isCustomTitle: false },
+      ],
+      activePageId: 'b',
+      pageSnapshots: {},
+      modeUndoStack: [],
+      modeRedoStack: [],
+      modeSwitchPending: false,
+      modeSwitchPendingPageId: null,
+      editorMode: 'richtext',
+    })
+    useStore.getState().toggleEditorMode()
+    expect(useStore.getState().modeSwitchPending).toBe(true)
+    useStore.getState().updatePage('b', { content: 'B2' })
+    expect(useStore.getState().modeSwitchPending).toBe(false)
+    useStore.getState().setActivePage('a')
+    useStore.getState().toggleEditorMode()
+    useStore.getState().setActivePage('b')
+    expect(useStore.getState().undoModeSwitch()).toBe(false)
+    expect(useStore.getState().pages.find((p) => p.id === 'b').content).toBe('B2')
+  })
+
   it('undoes mode switch when pending', () => {
     useStore.getState().updatePage('p1', { content: 'before-switch' })
     // clear pending from updatePage

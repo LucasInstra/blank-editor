@@ -16,6 +16,7 @@ import { getTextStats } from '../lib/wordStats'
 import { THEME_OPTIONS, optionLabel, resolveTheme } from '../lib/editorPreferences'
 import { tip } from './editor/toolbarTips'
 import { shortcutLabel } from '../lib/platform'
+import { registerEscape } from '../lib/escapeStack'
 import {
   exportMarkdown,
   exportHtml,
@@ -379,9 +380,6 @@ export default function Layout({ children }) {
         case 'sidebar-toggle':
           toggleSidebar()
           break
-        case 'save-version':
-          handleSaveVersion()
-          break
         case 'history':
           openHistory(state.activePageId)
           break
@@ -424,7 +422,6 @@ export default function Layout({ children }) {
     },
     [
       addPage,
-      handleSaveVersion,
       openHistory,
       requestDelete,
       toggleFocusMode,
@@ -456,56 +453,14 @@ export default function Layout({ children }) {
       const mod = e.metaKey || e.ctrlKey
       const code = e.code
 
-      if (e.key === 'Escape') {
-        // Dialogs (search, confirm, rename, account, profile) close themselves.
-        if (showSearch || renameTarget || confirmDelete || showAccountModal || showProfileModal) {
-          return
-        }
-        if (showMoreMenu) {
-          e.preventDefault()
-          setShowMoreMenu(false)
-          return
-        }
-        if (showShareMenu) {
-          e.preventDefault()
-          setShowShareMenu(false)
-          return
-        }
-        if (showPageMenu) {
-          e.preventDefault()
-          setShowPageMenu(false)
-          return
-        }
-        if (state.previewMarkdown || state.previewSnapshot) {
-          e.preventDefault()
-          state.exitPreview()
-          return
-        }
-        if (showHistory) {
-          e.preventDefault()
-          setShowHistory(false)
-          return
-        }
-        if (showShortcuts) {
-          e.preventDefault()
-          setShowShortcuts(false)
-          return
-        }
-        if (isFocusMode) {
-          setIsFocusMode(false)
-          showToast('Focus mode off')
-        }
-        return
-      }
-
       if (!mod || e.altKey) return
 
       const target = e.target instanceof HTMLElement ? e.target : null
       const inEditor = Boolean(
         target && (target.closest('.ProseMirror') || target.classList?.contains('editor-source'))
       )
-      const allowGlobalInFields = shift ? ['o', 'f', 'e', 'k'] : ['k', 'o']
-      if (isEditableTarget(target) && !inEditor && !allowGlobalInFields.includes(key)) return
+      // Inputs outside the editor (dialogs, search, rename) keep native shortcuts.
+      if (isEditableTarget(target) && !inEditor) return
 
       if (shift && code === 'Comma') {
         e.preventDefault()
@@ -596,18 +551,9 @@ export default function Layout({ children }) {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [
-    confirmDelete,
     isFocusMode,
     openHistory,
-    renameTarget,
-    showAccountModal,
     showHistory,
-    showMoreMenu,
-    showPageMenu,
-    showProfileModal,
-    showSearch,
-    showShareMenu,
-    showShortcuts,
     showToast,
     toggleFocusMode,
     toggleFullScreen,
@@ -615,6 +561,60 @@ export default function Layout({ children }) {
     toggleShortcuts,
     toggleShareMenu,
     toggleTheme,
+  ])
+
+  // Layout-owned layers join the shared Escape stack in the order they open.
+  const layoutEscapeActive =
+    showMoreMenu ||
+    showShareMenu ||
+    showPageMenu ||
+    isPreviewing ||
+    showHistory ||
+    showShortcuts ||
+    isFocusMode
+
+  useEffect(() => {
+    if (!layoutEscapeActive) return undefined
+    return registerEscape(() => {
+      if (showMoreMenu) {
+        setShowMoreMenu(false)
+        return
+      }
+      if (showShareMenu) {
+        setShowShareMenu(false)
+        return
+      }
+      if (showPageMenu) {
+        setShowPageMenu(false)
+        return
+      }
+      const state = useStore.getState()
+      if (state.previewMarkdown || state.previewSnapshot) {
+        state.exitPreview()
+        return
+      }
+      if (showHistory) {
+        setShowHistory(false)
+        return
+      }
+      if (showShortcuts) {
+        setShowShortcuts(false)
+        return
+      }
+      if (isFocusMode) {
+        setIsFocusMode(false)
+        showToast('Focus mode off')
+      }
+    })
+  }, [
+    layoutEscapeActive,
+    showMoreMenu,
+    showShareMenu,
+    showPageMenu,
+    showHistory,
+    showShortcuts,
+    isFocusMode,
+    showToast,
   ])
 
   // Auto-hide header chrome while typing on wide screens; reveal near the top edge.
@@ -709,8 +709,7 @@ export default function Layout({ children }) {
             pc: ['Ctrl', 'S'],
           })})`}
           onClick={toggleSidebar}
-          aria-hidden={chromeHidden || undefined}
-          tabIndex={chromeHidden ? -1 : undefined}
+          onFocus={() => setChromeHidden(false)}
           className={clsx(
             'fixed left-2.5 top-1.5 z-[55] md:top-[6px]',
             headerButton,
@@ -743,7 +742,6 @@ export default function Layout({ children }) {
           <header
             data-testid="editor-header"
             onFocusCapture={() => setChromeHidden(false)}
-            inert={chromeHidden && !isPreviewing}
             className={clsx(
               'sticky top-0 z-[52] flex h-12 shrink-0 select-none items-center gap-1 bg-[#fbfaf8]/85 px-2.5 backdrop-blur-sm transition-opacity duration-300 dark:bg-zinc-900/85',
               chromeHidden && !isPreviewing && 'pointer-events-none opacity-0'

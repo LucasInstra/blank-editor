@@ -10,6 +10,30 @@ const turndown = new TurndownService({
 })
 turndown.use(gfm)
 
+// TipTap serializes underline as ++text++; teach marked the same syntax.
+const underlineExtension = {
+  name: 'underline',
+  level: 'inline',
+  start(src) {
+    const index = src.indexOf('++')
+    return index === -1 ? undefined : index
+  },
+  tokenizer(src) {
+    const match = /^\+\+([^+\n]+?)\+\+/.exec(src)
+    if (!match) return undefined
+    return {
+      type: 'underline',
+      raw: match[0],
+      text: match[1],
+      tokens: this.lexer.inlineTokens(match[1]),
+    }
+  },
+  renderer(token) {
+    return `<u>${this.parser.parseInline(token.tokens)}</u>`
+  },
+}
+
+marked.use({ extensions: [underlineExtension] })
 marked.setOptions({ gfm: true, breaks: false })
 
 /**

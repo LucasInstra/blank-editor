@@ -1,7 +1,14 @@
 import { useEffect, useRef } from 'react'
+import { registerEscape } from './escapeStack'
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+function focusableItems(node) {
+  return Array.from(node.querySelectorAll(FOCUSABLE)).filter(
+    (el) => el.getAttribute('aria-hidden') !== 'true' && !el.classList.contains('hidden')
+  )
+}
 
 /**
  * Dialog focus management: moves focus inside on mount, traps Tab, closes on
@@ -20,20 +27,13 @@ export function useModalFocus(onClose) {
     const node = ref.current
     const frame = requestAnimationFrame(() => {
       if (!node || node.contains(document.activeElement)) return
-      const first = node.querySelector(FOCUSABLE)
+      const first = focusableItems(node)[0]
       ;(first || node).focus?.()
     })
+    const unregisterEscape = registerEscape(() => onCloseRef.current?.())
     const onKey = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        onCloseRef.current?.()
-        return
-      }
       if (e.key !== 'Tab' || !node) return
-      const items = Array.from(node.querySelectorAll(FOCUSABLE)).filter(
-        (el) => el.getAttribute('aria-hidden') !== 'true'
-      )
+      const items = focusableItems(node)
       if (items.length === 0) {
         e.preventDefault()
         node.focus?.()
@@ -59,6 +59,7 @@ export function useModalFocus(onClose) {
     return () => {
       cancelAnimationFrame(frame)
       window.removeEventListener('keydown', onKey, true)
+      unregisterEscape()
       if (previous && document.contains(previous)) previous.focus?.()
     }
   }, [])

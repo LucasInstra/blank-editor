@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest'
+import { Editor } from '@tiptap/core'
+import { editorExtensions } from './extensions.js'
+import { markdownToSafeHtml } from '../../lib/markdown.js'
+
+function roundTrip(markdown) {
+  const editor = new Editor({
+    extensions: editorExtensions,
+    content: markdown,
+    contentType: 'markdown',
+  })
+  const out = editor.getMarkdown()
+  editor.destroy()
+  return out
+}
+
+describe('rich-text Markdown round trip', () => {
+  it('keeps fenced code blocks instead of dropping them', () => {
+    const out = roundTrip('```js\nconst x = 1\n```\n\nAfter')
+    expect(out).toContain('const x = 1')
+    expect(out).toContain('After')
+  })
+
+  it('keeps GFM tables instead of dropping them', () => {
+    const out = roundTrip('| a | b |\n| - | - |\n| 1 | 2 |\n\nAfter')
+    expect(out).toMatch(/\|\s*a\s*\|\s*b\s*\|/)
+    expect(out).toMatch(/\|\s*1\s*\|\s*2\s*\|/)
+    expect(out).toContain('After')
+  })
+
+  it('keeps task list items and underline marks', () => {
+    const out = roundTrip('- [x] done\n\n++under++')
+    expect(out).toMatch(/\[[xX]\] done/)
+    expect(markdownToSafeHtml(out)).toContain('<u>under</u>')
+  })
+})
