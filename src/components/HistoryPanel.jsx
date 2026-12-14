@@ -1,0 +1,101 @@
+import clsx from 'clsx'
+import RightPanel from './RightPanel'
+import {
+  buildHistoryGroups,
+  formatRelativeUpdated,
+  formatSnapshotClock,
+  formatWordChange,
+} from '../lib/pageHistory'
+
+export default function HistoryPanel({
+  page,
+  snapshots,
+  activePreviewId,
+  onClose,
+  onSelectSnapshot,
+  onSaveVersion,
+}) {
+  const groups = buildHistoryGroups(snapshots)
+
+  return (
+    <RightPanel
+      title="Version history"
+      onClose={onClose}
+      width={340}
+      footer={
+        <div className="border-t border-zinc-100 px-4 py-3 dark:border-zinc-800">
+          <button
+            type="button"
+            onClick={onSaveVersion}
+            className="w-full rounded-md border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            Save this version
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-1 pb-2">
+        <button
+          type="button"
+          onClick={() => onSelectSnapshot(null)}
+          className={clsx(
+            'flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm',
+            activePreviewId === null
+              ? 'bg-zinc-100 font-medium text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100'
+              : 'text-zinc-600 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800/60'
+          )}
+        >
+          <span>Current version</span>
+          {page?.updatedAt && (
+            <span className="text-[11px] text-zinc-400">
+              {formatRelativeUpdated(page.updatedAt)}
+            </span>
+          )}
+        </button>
+
+        {groups.length === 0 && (
+          <p className="px-3 py-6 text-center text-sm text-zinc-400 dark:text-zinc-500">
+            Earlier versions appear here as you write.
+          </p>
+        )}
+
+        {groups.map((group) => (
+          <div key={group.key} className="pt-2">
+            <div className="px-3 pb-1 text-xs font-medium text-zinc-400 dark:text-zinc-500">
+              {group.label}
+            </div>
+            <div className="space-y-0.5">
+              {group.rows.map((row) => {
+                const selected = activePreviewId === row.id
+                return (
+                  <button
+                    key={row.id}
+                    type="button"
+                    onClick={() => onSelectSnapshot(row)}
+                    className={clsx(
+                      'flex w-full flex-col items-start rounded-md px-3 py-2 text-left transition-colors',
+                      selected
+                        ? 'bg-zinc-100 dark:bg-zinc-800'
+                        : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/50'
+                    )}
+                  >
+                    <span className="flex w-full items-center justify-between gap-2 text-sm text-zinc-800 dark:text-zinc-100">
+                      <span className="truncate">{row.label}</span>
+                      <span className="shrink-0 text-[11px] tabular-nums text-zinc-400">
+                        {formatSnapshotClock(row.createdAt)}
+                      </span>
+                    </span>
+                    <span className="mt-0.5 flex w-full items-center justify-between gap-2 text-[11px] text-zinc-400">
+                      <span>{row.source === 'manual' ? 'Manual' : 'Auto'}</span>
+                      <span className="tabular-nums">{formatWordChange(row.wordChange)}</span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </RightPanel>
+  )
+}

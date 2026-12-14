@@ -3,11 +3,17 @@ import { useEditor, EditorContent } from '@tiptap/react'
 import { useStore } from '../../store/useStore'
 import { editorExtensions } from './extensions'
 import { countWordsFromPlainText, titleFromMarkdown } from '../../lib/markdown'
+import { getPlainTextStats } from '../../lib/wordStats'
 import { LARGE_EDIT_CHARS, SNAPSHOT_IDLE_MS } from '../../lib/pageHistory'
 import { filterSlashCommands, getSlashState } from '../../lib/slashCommands'
+import { getEmojiResults, getEmojiTriggerState, pushRecentEmoji } from '../../lib/emoji'
 import FixedToolbar from './FixedToolbar'
 import BubbleToolbar from './BubbleToolbar'
 import SlashMenu from './SlashMenu'
+import EmojiPicker from './EmojiPicker'
+import LinkDialog from './LinkDialog'
+
+const SLASH_HINT_KEY = 'blank-editor-slash-hint'
 
 export default function RichTextEditor({ pageId, content, isCustomTitle }) {
   const updatePage = useStore((s) => s.updatePage)
@@ -18,13 +24,17 @@ export default function RichTextEditor({ pageId, content, isCustomTitle }) {
   const externalContentVersion = useStore((s) => s.externalContentVersion)
   const spellcheck = useStore((s) => s.spellcheck)
   const setSelectedWordCount = useStore((s) => s.setSelectedWordCount)
+  const setSelectedCharacterCount = useStore((s) => s.setSelectedCharacterCount)
   const isCustomTitleRef = useRef(isCustomTitle)
   const pageIdRef = useRef(pageId)
   const applyingExternalContent = useRef(false)
   const lastMarkdownRef = useRef(content || '')
   const idleTimerRef = useRef(null)
   const dismissedSlashRef = useRef(null)
+  const dismissedEmojiRef = useRef(null)
   const [slash, setSlash] = useState(null)
+  const [emoji, setEmoji] = useState(null)
+  const [linkOpen, setLinkOpen] = useState(false)
 
   useEffect(() => {
     isCustomTitleRef.current = isCustomTitle
@@ -97,6 +107,13 @@ export default function RichTextEditor({ pageId, content, isCustomTitle }) {
     }
   }, [editor, hideSidebarIfFullWidth])
 
+  // Open the link dialog from toolbars or Mod-Shift-U
+  useEffect(() => {
+    const onEditLink = () => setLinkOpen(true)
+    window.addEventListener('blank:edit-link', onEditLink)
+    return () => window.removeEventListener('blank:edit-link', onEditLink)
+  }, [])
+
   // Spellcheck preference
   useEffect(() => {
     if (!editor) return
@@ -104,19 +121,24 @@ export default function RichTextEditor({ pageId, content, isCustomTitle }) {
     dom.setAttribute('spellcheck', spellcheck ? 'true' : 'false')
   }, [editor, spellcheck])
 
-  // Selected words count for the counter ("3 / 120 words")
+  // Selected words/characters count for the counter ("3 / 120 words")
   useEffect(() => {
     if (!editor) return
     const reportSelection = () => {
       const { from, to, empty } = editor.state.selection
       if (empty) {
         setSelectedWordCount(0)
+        setSelectedCharacterCount(0)
         return
       }
       const text = editor.state.doc.textBetween(from, to, ' ')
       setSelectedWordCount(countWordsFromPlainText(text))
+      setSelectedCharacterCount(getPlainTextStats(text).characterCount)
     }
-    const clearSelection = () => setSelectedWordCount(0)
+    const clearSelection = () => {
+      setSelectedWordCount(0)
+      setSelectedCharacterCount(0)
+    }
     editor.on('selectionUpdate', reportSelection)
     editor.on('blur', clearSelection)
     return () => {
@@ -124,17 +146,45 @@ export default function RichTextEditor({ pageId, content, isCustomTitle }) {
       editor.off('blur', clearSelection)
       clearSelection()
     }
-  }, [editor, setSelectedWordCount])
+  }, [editor, setSelectedWordCount, setSelectedCharacterCount])
 
-  // Slash command detection
+  // Slash command and emoji trigger detection
   useEffect(() => {
     if (!editor) return
-    const syncSlash = () => {
+    const syncMenus = () => {
+      const emojiInfo = getEmojiTriggerState(editor.state)
+      if (emojiInfo) {
+        setSlash((prev) => (prev === null ? prev : null))
+        const key = `${emojiInfo.from}:${emojiInfo.to}:${emojiInfo.query}`
+        if (key === dismissedEmojiRef.current) {
+          setEmoji((prev) => (prev === null ? prev : null))
+          return
+        }
+        setEmoji((prev) => {
+          if (
+            prev &&
+            prev.from === emojiInfo.from &&
+            prev.to === emojiInfo.to &&
+            prev.query === emojiInfo.query
+          ) {
+            return prev
+          }
+          return { ...emojiInfo, index: 0 }
+        })
+        return
+      }
+      setEmoji((prev) => (prev === null ? prev : null))
+
       const info = getSlashState(editor.state)
       const key = info ? `${info.from}:${info.to}:${info.query}` : null
       if (!info || key === dismissedSlashRef.current) {
         setSlash((prev) => (prev === null ? prev : null))
         return
+      }
+      try {
+        window.localStorage.setItem(SLASH_HINT_KEY, '1')
+      } catch {
+        // ignore storage failures
       }
       setSlash((prev) => {
         if (
@@ -148,11 +198,14 @@ export default function RichTextEditor({ pageId, content, isCustomTitle }) {
         return { ...info, index: 0 }
       })
     }
-    const onBlur = () => setSlash(null)
-    editor.on('transaction', syncSlash)
+    const onBlur = () => {
+      setSlash(null)
+      setEmoji(null)
+    }
+    editor.on('transaction', syncMenus)
     editor.on('blur', onBlur)
     return () => {
-      editor.off('transaction', syncSlash)
+      editor.off('transaction', syncMenus)
       editor.off('blur', onBlur)
     }
   }, [editor])
@@ -217,6 +270,26 @@ export default function RichTextEditor({ pageId, content, isCustomTitle }) {
     setSlash((prev) => (prev ? { ...prev, index } : prev))
   }, [])
 
+  const insertEmoji = useCallback(
+    (item) => {
+      if (!editor || !emoji) return
+      const info = getEmojiTriggerState(editor.state) || emoji
+      dismissedEmojiRef.current = null
+      editor
+        .chain()
+        .focus()
+        .insertContentAt({ from: info.from, to: info.to }, item.emoji)
+        .run()
+      pushRecentEmoji(item.emoji)
+      setEmoji(null)
+    },
+    [editor, emoji]
+  )
+
+  const handleEmojiHover = useCallback((index) => {
+    setEmoji((prev) => (prev ? { ...prev, index } : prev))
+  }, [])
+
   // Slash menu keyboard navigation (captured before the editor handles keys)
   useEffect(() => {
     if (!editor || !slash) return
@@ -258,6 +331,45 @@ export default function RichTextEditor({ pageId, content, isCustomTitle }) {
     return () => dom.removeEventListener('keydown', onKeyDown, true)
   }, [editor, slash, slashResults, runSlashCommand])
 
+  // Emoji picker keyboard navigation
+  useEffect(() => {
+    if (!editor || !emoji) return
+    const dom = editor.view.dom
+    const onKeyDown = (e) => {
+      const results = getEmojiResults(emoji.query)
+      const count = results.length
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        dismissedEmojiRef.current = `${emoji.from}:${emoji.to}:${emoji.query}`
+        setEmoji(null)
+        return
+      }
+      if (count === 0) return
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        e.stopPropagation()
+        setEmoji((prev) => (prev ? { ...prev, index: (prev.index + 1) % count } : prev))
+        return
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        e.stopPropagation()
+        setEmoji((prev) =>
+          prev ? { ...prev, index: (prev.index - 1 + count) % count } : prev
+        )
+        return
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault()
+        e.stopPropagation()
+        insertEmoji(results[Math.min(emoji.index, count - 1)])
+      }
+    }
+    dom.addEventListener('keydown', onKeyDown, true)
+    return () => dom.removeEventListener('keydown', onKeyDown, true)
+  }, [editor, emoji, insertEmoji])
+
   useEffect(() => {
     if (!editor) return
     const current = editor.getMarkdown()
@@ -297,6 +409,15 @@ export default function RichTextEditor({ pageId, content, isCustomTitle }) {
         onHover={handleSlashHover}
         onSelect={runSlashCommand}
       />
+      {emoji && (
+        <EmojiPicker
+          editor={editor}
+          emojiState={emoji}
+          onHover={handleEmojiHover}
+          onSelect={insertEmoji}
+        />
+      )}
+      {linkOpen && <LinkDialog editor={editor} onClose={() => setLinkOpen(false)} />}
     </div>
   )
 }

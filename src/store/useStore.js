@@ -1,4 +1,3 @@
-
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { nanoid } from 'nanoid'
@@ -13,10 +12,42 @@ const createPage = () => ({
   title: '',
   content: '',
   updatedAt: Date.now(),
+  createdAt: Date.now(),
+  pinnedAt: null,
   isCustomTitle: false,
+  goalType: null,
+  goalValue: null,
 })
 
 const MAX_MODE_UNDO = 30
+
+function normalizePage(page) {
+  if (!page || typeof page !== 'object') return page
+  const now = Date.now()
+  return {
+    ...page,
+    createdAt: page.createdAt ?? page.updatedAt ?? now,
+    pinnedAt: page.pinnedAt ?? null,
+    goalType: page.goalType === 'character' ? 'character' : null,
+    goalValue:
+      typeof page.goalValue === 'number' && page.goalValue > 0 ? page.goalValue : null,
+    isCustomTitle: Boolean(page.isCustomTitle),
+  }
+}
+
+function normalizePersisted(persisted) {
+  if (!persisted || typeof persisted !== 'object') return persisted
+  return {
+    ...persisted,
+    pages: Array.isArray(persisted.pages) ? persisted.pages.map(normalizePage) : [],
+    pageSnapshots:
+      persisted.pageSnapshots && typeof persisted.pageSnapshots === 'object'
+        ? persisted.pageSnapshots
+        : {},
+    counterMode: persisted.counterMode === 'characters' ? 'characters' : 'words',
+    groupPagesBy: persisted.groupPagesBy === 'date' ? 'date' : 'none',
+  }
+}
 
 export const useStore = create(
   persist(
@@ -34,6 +65,8 @@ export const useStore = create(
       isSidebarOpen: false,
       showCounter: false,
       pageWidth: 'standard',
+      counterMode: 'words',
+      groupPagesBy: 'none',
 
       editorMode: 'richtext',
       showBubbleToolbar: true,
@@ -44,10 +77,19 @@ export const useStore = create(
       textSize: 'regular',
       spellcheck: false,
 
+      // Transient viewer state (not persisted)
+      previewMarkdown: false,
+      previewSnapshot: null,
+
       // Transient UI state (not persisted)
       selectedWordCount: 0,
+      selectedCharacterCount: 0,
 
       toggleCounter: () => set((state) => ({ showCounter: !state.showCounter })),
+      setCounterMode: (counterMode) =>
+        set({ counterMode: counterMode === 'characters' ? 'characters' : 'words' }),
+      setGroupPagesBy: (groupPagesBy) =>
+        set({ groupPagesBy: groupPagesBy === 'date' ? 'date' : 'none' }),
       setTheme: (theme) => set({ theme }),
       setTypeface: (typeface) => set({ typeface }),
       setTextSize: (textSize) => set({ textSize }),
@@ -57,11 +99,24 @@ export const useStore = create(
           const next = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0
           return state.selectedWordCount === next ? {} : { selectedWordCount: next }
         }),
+      setSelectedCharacterCount: (count) =>
+        set((state) => {
+          const next = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0
+          return state.selectedCharacterCount === next ? {} : { selectedCharacterCount: next }
+        }),
       setPageWidth: (width) =>
         set((state) => ({
           pageWidth: width,
           ...(width === 'full' && state.isSidebarOpen ? { isSidebarOpen: false } : {}),
         })),
+
+      setPreviewMarkdown: (previewMarkdown) => set({ previewMarkdown: Boolean(previewMarkdown) }),
+      setPreviewSnapshot: (previewSnapshot) =>
+        set({
+          previewSnapshot: previewSnapshot || null,
+          ...(previewSnapshot ? { previewMarkdown: false } : {}),
+        }),
+      exitPreview: () => set({ previewMarkdown: false, previewSnapshot: null }),
 
       toggleEditorMode: () => {
         const state = get()
@@ -83,10 +138,13 @@ export const useStore = create(
             modeRedoStack: [],
             modeSwitchPending: true,
             selectedWordCount: 0,
+            selectedCharacterCount: 0,
+            previewMarkdown: false,
+            previewSnapshot: null,
           })
           return
         }
-        set({ editorMode: nextMode, selectedWordCount: 0 })
+        set({ editorMode: nextMode, selectedWordCount: 0, selectedCharacterCount: 0 })
       },
 
       setEditorMode: (mode) => set({ editorMode: mode }),
@@ -100,20 +158,30 @@ export const useStore = create(
         set((state) => ({
           pages: [newPage, ...state.pages],
           activePageId: newPage.id,
+          previewMarkdown: false,
+          previewSnapshot: null,
+          selectedWordCount: 0,
+          selectedCharacterCount: 0,
         }))
+        return newPage.id
       },
 
       importPage: ({ title, content }) => {
+        const now = Date.now()
         const newPage = {
           ...createPage(),
           title: title || 'Imported page',
           content: content || '',
+          createdAt: now,
+          updatedAt: now,
           isCustomTitle: true,
         }
         set((state) => ({
           pages: [newPage, ...state.pages],
           activePageId: newPage.id,
           isSidebarOpen: true,
+          previewMarkdown: false,
+          previewSnapshot: null,
         }))
         return newPage.id
       },
@@ -123,7 +191,10 @@ export const useStore = create(
           const newPages = state.pages.filter((p) => p.id !== id)
           let newActiveId = state.activePageId
           if (id === state.activePageId) {
-            newActiveId = newPages.length > 0 ? newPages[0].id : null
+            const sorted = [...newPages].sort(
+              (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
+            )
+            newActiveId = sorted.length > 0 ? sorted[0].id : null
           }
           const { [id]: _removed, ...restSnaps } = state.pageSnapshots
           return {
@@ -132,6 +203,11 @@ export const useStore = create(
             pageSnapshots: restSnaps,
             modeUndoStack: state.modeUndoStack.filter((e) => e.pageId !== id),
             modeRedoStack: state.modeRedoStack.filter((e) => e.pageId !== id),
+            selectedWordCount: 0,
+            selectedCharacterCount: 0,
+            previewMarkdown: false,
+            previewSnapshot:
+              state.previewSnapshot && id === state.activePageId ? null : state.previewSnapshot,
           }
         }),
 
@@ -143,7 +219,73 @@ export const useStore = create(
           ...(updates.content !== undefined ? { modeSwitchPending: false } : {}),
         })),
 
-      setActivePage: (id) => set({ activePageId: id, selectedWordCount: 0 }),
+      renamePage: (id, title) =>
+        set((state) => {
+          const trimmed = (title || '').trim()
+          return {
+            pages: state.pages.map((p) =>
+              p.id === id
+                ? {
+                    ...p,
+                    title: trimmed,
+                    isCustomTitle: trimmed.length > 0,
+                  }
+                : p
+            ),
+          }
+        }),
+
+      pinPage: (id) =>
+        set((state) => ({
+          pages: state.pages.map((p) =>
+            p.id === id ? { ...p, pinnedAt: p.pinnedAt ?? Date.now() } : p
+          ),
+        })),
+
+      unpinPage: (id) =>
+        set((state) => ({
+          pages: state.pages.map((p) => (p.id === id ? { ...p, pinnedAt: null } : p)),
+        })),
+
+      reorderPages: (draggedId, targetId) =>
+        set((state) => {
+          const from = state.pages.findIndex((p) => p.id === draggedId)
+          const to = state.pages.findIndex((p) => p.id === targetId)
+          if (from < 0 || to < 0 || from === to) return {}
+          const next = [...state.pages]
+          const [item] = next.splice(from, 1)
+          next.splice(to, 0, item)
+          return { pages: next }
+        }),
+
+      setPageGoal: (pageId, goalType, goalValue) =>
+        set((state) => ({
+          pages: state.pages.map((p) =>
+            p.id === pageId
+              ? {
+                  ...p,
+                  goalType: goalType === 'character' ? 'character' : 'word',
+                  goalValue: goalValue > 0 ? Math.floor(goalValue) : null,
+                }
+              : p
+          ),
+        })),
+
+      clearPageGoal: (pageId) =>
+        set((state) => ({
+          pages: state.pages.map((p) =>
+            p.id === pageId ? { ...p, goalType: null, goalValue: null } : p
+          ),
+        })),
+
+      setActivePage: (id) =>
+        set({
+          activePageId: id,
+          selectedWordCount: 0,
+          selectedCharacterCount: 0,
+          previewMarkdown: false,
+          previewSnapshot: null,
+        }),
 
       toggleSidebar: () => set((state) => ({ isSidebarOpen: !state.isSidebarOpen })),
       hideSidebarIfFullWidth: () =>
@@ -182,7 +324,11 @@ export const useStore = create(
           })
         }
         get().updatePage(pageId, { content: snap.content })
-        set((s) => ({ externalContentVersion: s.externalContentVersion + 1 }))
+        set((s) => ({
+          externalContentVersion: s.externalContentVersion + 1,
+          previewSnapshot: null,
+          previewMarkdown: false,
+        }))
         return true
       },
 
@@ -262,6 +408,19 @@ export const useStore = create(
     }),
     {
       name: 'blank-page-storage',
+      version: 2,
+      migrate: (persisted) => normalizePersisted(persisted),
+      merge: (persisted, current) => {
+        const normalized = normalizePersisted(persisted) || {}
+        return {
+          ...current,
+          ...normalized,
+          pages: normalized.pages || current.pages,
+          pageSnapshots: normalized.pageSnapshots || current.pageSnapshots,
+          counterMode: normalized.counterMode || current.counterMode,
+          groupPagesBy: normalized.groupPagesBy || current.groupPagesBy,
+        }
+      },
       partialize: (state) => ({
         pages: state.pages,
         activePageId: state.activePageId,
@@ -269,6 +428,8 @@ export const useStore = create(
         isSidebarOpen: state.isSidebarOpen,
         showCounter: state.showCounter,
         pageWidth: state.pageWidth,
+        counterMode: state.counterMode,
+        groupPagesBy: state.groupPagesBy,
         editorMode: state.editorMode,
         showBubbleToolbar: state.showBubbleToolbar,
         showFixedToolbar: state.showFixedToolbar,

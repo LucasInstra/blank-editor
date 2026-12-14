@@ -1,10 +1,30 @@
 import { useRef } from 'react'
 import {
-  Heading1, Heading2, Heading3, List, ListOrdered, ListTodo,
-  Quote, Code2, Table, Undo2, Redo2, ClipboardPaste, Image as ImageIcon, Link2,
-  BetweenHorizontalStart, BetweenHorizontalEnd,
-  BetweenVerticalStart, BetweenVerticalEnd,
-  Trash2, Minus,
+  Bold,
+  ClipboardPaste,
+  Code,
+  Code2,
+  Heading1,
+  Heading2,
+  Heading3,
+  Image as ImageIcon,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  ListTodo,
+  Minus,
+  Quote,
+  Redo2,
+  Strikethrough,
+  Table,
+  Trash2,
+  Underline,
+  Undo2,
+  BetweenHorizontalStart,
+  BetweenHorizontalEnd,
+  BetweenVerticalStart,
+  BetweenVerticalEnd,
 } from 'lucide-react'
 import { useEditorState } from '@tiptap/react'
 import clsx from 'clsx'
@@ -13,16 +33,18 @@ import { pasteWithoutFormatting } from './pastePlain'
 import { compressImageFileToDataUrl } from '../../lib/imageCompress'
 import { useStore } from '../../store/useStore'
 
-function ToolButton({ onClick, active, title, children, disabled }) {
+function ToolButton({ onClick, active, title, children, disabled, testId }) {
   return (
     <button
       type="button"
+      data-testid={testId}
+      aria-label={title}
       title={title}
       disabled={disabled}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       className={clsx(
-        'p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:pointer-events-none',
+        'p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:pointer-events-none',
         active && 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100'
       )}
     >
@@ -32,7 +54,7 @@ function ToolButton({ onClick, active, title, children, disabled }) {
 }
 
 function Divider() {
-  return <div className="mx-1 h-5 w-px self-center bg-zinc-200 dark:bg-zinc-800" aria-hidden />
+  return <div className="mx-1 h-5 w-px shrink-0 self-center bg-zinc-200 dark:bg-zinc-800" aria-hidden />
 }
 
 export default function FixedToolbar({ editor }) {
@@ -42,6 +64,12 @@ export default function FixedToolbar({ editor }) {
     selector: ({ editor: ed }) => {
       if (!ed) {
         return {
+          bold: false,
+          italic: false,
+          underline: false,
+          strike: false,
+          code: false,
+          link: false,
           h1: false,
           h2: false,
           h3: false,
@@ -56,6 +84,12 @@ export default function FixedToolbar({ editor }) {
         }
       }
       return {
+        bold: ed.isActive('bold'),
+        italic: ed.isActive('italic'),
+        underline: ed.isActive('underline'),
+        strike: ed.isActive('strike'),
+        code: ed.isActive('code'),
+        link: ed.isActive('link'),
         h1: ed.isActive('heading', { level: 1 }),
         h2: ed.isActive('heading', { level: 2 }),
         h3: ed.isActive('heading', { level: 3 }),
@@ -101,13 +135,19 @@ export default function FixedToolbar({ editor }) {
     editor.chain().focus().setImage({ src: url.trim() }).run()
   }
 
+  const openLinkDialog = () => {
+    window.dispatchEvent(new CustomEvent('blank:edit-link'))
+  }
+
   const inTable = state?.inTable
 
-  const toolbar = (
+  return (
     <div
       data-export-hide="true"
-      className="fixed left-1/2 top-4 z-50 flex max-w-[calc(100vw-18rem)] flex-nowrap items-center gap-0.5 overflow-x-auto rounded-md border border-zinc-200/50 bg-white/90 p-1 shadow-sm backdrop-blur-sm dark:border-zinc-800/50 dark:bg-zinc-950/90"
-      style={{ transform: 'translateX(-50%)' }}
+      data-testid="formatting-toolbar"
+      role="toolbar"
+      aria-label="Formatting"
+      className="fixed bottom-5 left-1/2 z-40 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-nowrap items-center gap-0.5 overflow-x-auto rounded-xl border border-zinc-200 bg-white/95 p-1 shadow-lg backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/95"
     >
       <input
         ref={fileInputRef}
@@ -146,6 +186,57 @@ export default function FixedToolbar({ editor }) {
       <Divider />
 
       <ToolButton
+        testId="format-bold"
+        title={tip('Bold', '⌘B', 'Ctrl+B')}
+        active={state?.bold}
+        onClick={() => editor.chain().focus().toggleBold().run()}
+      >
+        <Bold size={16} />
+      </ToolButton>
+      <ToolButton
+        testId="format-italic"
+        title={tip('Italic', '⌘I', 'Ctrl+I')}
+        active={state?.italic}
+        onClick={() => editor.chain().focus().toggleItalic().run()}
+      >
+        <Italic size={16} />
+      </ToolButton>
+      <ToolButton
+        testId="format-underline"
+        title={tip('Underline', '⌘U', 'Ctrl+U')}
+        active={state?.underline}
+        onClick={() => editor.chain().focus().toggleUnderline().run()}
+      >
+        <Underline size={16} />
+      </ToolButton>
+      <ToolButton
+        testId="format-strike"
+        title={tip('Strikethrough', '⌘⇧X', 'Ctrl+Shift+X')}
+        active={state?.strike}
+        onClick={() => editor.chain().focus().toggleStrike().run()}
+      >
+        <Strikethrough size={16} />
+      </ToolButton>
+      <ToolButton
+        testId="format-code"
+        title={tip('Inline code', '⌘E', 'Ctrl+E')}
+        active={state?.code}
+        onClick={() => editor.chain().focus().toggleCode().run()}
+      >
+        <Code size={16} />
+      </ToolButton>
+      <ToolButton
+        testId="format-link"
+        title={tip('Link', '⌘⇧U', 'Ctrl+Shift+U')}
+        active={state?.link}
+        onClick={openLinkDialog}
+      >
+        <Link2 size={16} />
+      </ToolButton>
+
+      <Divider />
+
+      <ToolButton
         title={tip('Heading 1', '⌘⌥1', 'Ctrl+Alt+1')}
         active={state?.h1}
         onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
@@ -170,14 +261,14 @@ export default function FixedToolbar({ editor }) {
       <Divider />
 
       <ToolButton
-        title="Bullet list"
+        title={tip('Bulleted list', '⌘⇧8', 'Ctrl+Shift+8')}
         active={state?.bulletList}
         onClick={() => editor.chain().focus().toggleBulletList().run()}
       >
         <List size={16} />
       </ToolButton>
       <ToolButton
-        title="Ordered list"
+        title={tip('Numbered list', '⌘⇧7', 'Ctrl+Shift+7')}
         active={state?.orderedList}
         onClick={() => editor.chain().focus().toggleOrderedList().run()}
       >
@@ -191,7 +282,7 @@ export default function FixedToolbar({ editor }) {
         <ListTodo size={16} />
       </ToolButton>
       <ToolButton
-        title="Blockquote"
+        title={tip('Quote', '⌘⇧9', 'Ctrl+Shift+9')}
         active={state?.blockquote}
         onClick={() => editor.chain().focus().toggleBlockquote().run()}
       >
@@ -218,6 +309,7 @@ export default function FixedToolbar({ editor }) {
       </ToolButton>
       {inTable && (
         <>
+          <Divider />
           <ToolButton
             title="Add column before"
             onClick={() => editor.chain().focus().addColumnBefore().run()}
@@ -248,22 +340,14 @@ export default function FixedToolbar({ editor }) {
           >
             <Minus size={16} className="rotate-90" />
           </ToolButton>
-          <ToolButton
-            title="Delete row"
-            onClick={() => editor.chain().focus().deleteRow().run()}
-          >
+          <ToolButton title="Delete row" onClick={() => editor.chain().focus().deleteRow().run()}>
             <Minus size={16} />
           </ToolButton>
-          <ToolButton
-            title="Delete table"
-            onClick={() => editor.chain().focus().deleteTable().run()}
-          >
+          <ToolButton title="Delete table" onClick={() => editor.chain().focus().deleteTable().run()}>
             <Trash2 size={16} />
           </ToolButton>
         </>
       )}
     </div>
   )
-
-  return toolbar
 }

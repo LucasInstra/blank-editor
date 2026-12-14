@@ -63,9 +63,18 @@ describe('getSlashState', () => {
     })
   })
 
+  it('detects a slash query after whitespace mid-paragraph', () => {
+    expect(getSlashState(mockState({ text: 'hello /h1' }))).toEqual({
+      query: 'h1',
+      from: 7,
+      to: 10,
+    })
+  })
+
   it('ignores normal text, whitespace, mid-paragraph cursors and other blocks', () => {
     expect(getSlashState(mockState({ text: 'hello' }))).toBeNull()
     expect(getSlashState(mockState({ text: '/two words' }))).toBeNull()
+    expect(getSlashState(mockState({ text: 'hello/world' }))).toBeNull()
     expect(getSlashState(mockState({ text: '/h1', cursorAtEnd: false }))).toBeNull()
     expect(getSlashState(mockState({ text: '/h1', empty: false }))).toBeNull()
     expect(getSlashState(mockState({ text: '/h1', type: 'heading' }))).toBeNull()

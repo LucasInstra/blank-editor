@@ -8,6 +8,8 @@ const turndown = new TurndownService({
 })
 turndown.use(gfm)
 
+const DIVIDER_LINE = /^[-*_](\s*[-*_]){2,}\s*$/
+
 export function htmlToMarkdown(html) {
   if (!html || !html.trim()) return ''
   try {
@@ -26,6 +28,7 @@ export function stripMarkdownForCount(markdown) {
     .replace(/^\s*[-*+]\s+\[[ xX]\]\s+/gm, '')
     .replace(/^\s*[-*+]\s+/gm, '')
     .replace(/^\s*\d+\.\s+/gm, '')
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/[*_~>`|#]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -42,9 +45,36 @@ export function countWordsFromMarkdown(markdown) {
   return countWordsFromPlainText(stripMarkdownForCount(markdown))
 }
 
-export function titleFromMarkdown(markdown, maxLen = 30) {
-  const firstLine = (markdown || '').split('\n')[0] || ''
-  const withoutHeading = firstLine.replace(/^#{1,6}\s+/, '').trim()
-  if (!withoutHeading) return 'Untitled Page'
-  return withoutHeading.substring(0, maxLen)
+/**
+ * Title derived from the first non-empty line that is not a divider.
+ * Headings keep their full text (minus markers and a trailing period);
+ * plain lines keep the first four words and are capped at maxLen with "...".
+ * Returns an empty string when there is nothing to derive.
+ */
+export function titleFromMarkdown(markdown, maxLen = 32) {
+  const lines = (markdown || '').split('\n')
+  let first = ''
+  for (const raw of lines) {
+    const line = raw.trim()
+    if (line.length > 0 && !DIVIDER_LINE.test(line)) {
+      first = line
+      break
+    }
+  }
+  if (!first) return ''
+  if (/^#{1,6}/.test(first)) {
+    return first
+      .replace(/^#{1,6}\s*/, '')
+      .replace(/\s+/g, ' ')
+      .replace(/\.$/, '')
+      .trim()
+  }
+  const words = first
+    .replace(/[.,;:!?](\s|$)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 4)
+    .join(' ')
+  return words.length > maxLen ? `${words.slice(0, maxLen).trimEnd()}...` : words
 }

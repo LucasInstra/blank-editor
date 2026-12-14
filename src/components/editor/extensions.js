@@ -4,6 +4,7 @@ import Link from '@tiptap/extension-link'
 import Placeholder from '@tiptap/extension-placeholder'
 import Underline from '@tiptap/extension-underline'
 import Highlight from '@tiptap/extension-highlight'
+import Strike from '@tiptap/extension-strike'
 import { Table } from '@tiptap/extension-table'
 import TableRow from '@tiptap/extension-table-row'
 import TableCell from '@tiptap/extension-table-cell'
@@ -28,12 +29,36 @@ const PastePlainShortcut = Extension.create({
   },
 })
 
-// Stable list — re-creating extensions every render reconfigures TipTap and can loop.
+// Strikethrough on Mod-Shift-X (Mod-Shift-S is reserved for "Save version").
+const StrikeShortcut = Strike.extend({
+  addKeyboardShortcuts() {
+    return {
+      'Mod-Shift-x': () => this.editor.commands.toggleStrike(),
+    }
+  },
+})
+
+const FormattingShortcuts = Extension.create({
+  name: 'formattingShortcuts',
+  priority: 1000,
+  addKeyboardShortcuts() {
+    return {
+      'Mod-Shift-9': () => this.editor.commands.toggleBlockquote(),
+      'Mod-Shift-u': () => {
+        window.dispatchEvent(new CustomEvent('blank:edit-link'))
+        return true
+      },
+    }
+  },
+})
+
+// Stable list: re-creating extensions every render reconfigures TipTap and can loop.
 export const editorExtensions = [
   StarterKit.configure({
     heading: { levels: [1, 2, 3, 4, 5, 6] },
     link: false,
     underline: false,
+    strike: false,
     undoRedo: {
       depth: 100,
       newGroupDelay: 500,
@@ -46,6 +71,7 @@ export const editorExtensions = [
     defaultProtocol: 'https',
   }),
   Underline,
+  StrikeShortcut,
   Highlight.extend({
     addKeyboardShortcuts() {
       return {
@@ -54,7 +80,15 @@ export const editorExtensions = [
     },
   }).configure({ multicolor: false }),
   Placeholder.configure({
-    placeholder: 'Start writing...',
+    placeholder: () => {
+      try {
+        return window.localStorage.getItem('blank-editor-slash-hint') === '1'
+          ? 'Start writing...'
+          : 'Start writing, or type / for commands'
+      } catch {
+        return 'Start writing...'
+      }
+    },
   }),
   Table.configure({ resizable: false }),
   TableRow,
@@ -69,6 +103,7 @@ export const editorExtensions = [
   ImagePasteDrop,
   ModeSwitchHistory,
   PastePlainShortcut,
+  FormattingShortcuts,
 ]
 
 export function createEditorExtensions() {

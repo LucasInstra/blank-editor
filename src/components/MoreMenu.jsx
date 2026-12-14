@@ -16,6 +16,7 @@ import {
   MoveHorizontal,
   Palette,
   PanelTop,
+  Rows3,
   SpellCheck,
   SunMoon,
   Upload,
@@ -29,7 +30,6 @@ import {
   optionLabel,
 } from '../lib/editorPreferences'
 import { shortcutLabel } from '../lib/platform'
-import { formatSnapshotTime } from '../lib/pageHistory'
 
 const rowClass =
   'flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
@@ -57,7 +57,7 @@ function Switch({ checked }) {
   )
 }
 
-function ToggleRow({ icon, label, checked, onToggle }) {
+function ToggleRow({ icon, label, checked, onToggle, help }) {
   const Icon = icon
   return (
     <button
@@ -65,11 +65,18 @@ function ToggleRow({ icon, label, checked, onToggle }) {
       role="menuitemcheckbox"
       aria-checked={checked}
       onClick={onToggle}
-      className={rowClass}
+      className={clsx(rowClass, help && 'items-start')}
     >
-      <Icon size={16} className="shrink-0" />
-      <span className="flex-1 text-left">{label}</span>
-      <Switch checked={checked} />
+      <Icon size={16} className="mt-0.5 shrink-0" />
+      <span className="flex-1 text-left">
+        <span className="block">{label}</span>
+        {help && (
+          <span className="mt-0.5 block text-xs text-zinc-400 dark:text-zinc-500">{help}</span>
+        )}
+      </span>
+      <span className="mt-0.5">
+        <Switch checked={checked} />
+      </span>
     </button>
   )
 }
@@ -86,14 +93,14 @@ export default function MoreMenu({
   onClose,
   onImport,
   onOpenExport,
+  onExportAll,
   onOpenShortcuts,
+  onOpenHistory,
   onSaveVersion,
-  onRestoreSnapshot,
   onToggleFocusMode,
   onToggleFullScreen,
   onCycleWidth,
   isFullScreen,
-  activeSnapshots,
 }) {
   const {
     editorMode,
@@ -113,8 +120,12 @@ export default function MoreMenu({
     showFixedToolbar,
     toggleFixedToolbar,
     pageWidth,
+    groupPagesBy,
+    setGroupPagesBy,
   } = useStore()
   const [submenu, setSubmenu] = useState(null)
+  const markdownMode = editorMode === 'markdown'
+  const shownTypeface = markdownMode ? 'mono' : typeface
 
   const submenus = {
     theme: {
@@ -124,14 +135,17 @@ export default function MoreMenu({
       options: THEME_OPTIONS,
       current: theme,
       onSelect: setTheme,
+      disabled: false,
     },
     typeface: {
       label: 'Typeface',
       icon: Palette,
-      value: optionLabel(TYPEFACE_OPTIONS, typeface),
-      options: TYPEFACE_OPTIONS,
-      current: typeface,
+      value: optionLabel(TYPEFACE_OPTIONS, shownTypeface),
+      options: markdownMode ? TYPEFACE_OPTIONS.filter((o) => o.id === 'mono') : TYPEFACE_OPTIONS,
+      current: shownTypeface,
       onSelect: setTypeface,
+      disabled: markdownMode,
+      note: markdownMode ? 'Turn off Markdown mode for more typefaces' : null,
     },
     textSize: {
       label: 'Text size',
@@ -140,30 +154,28 @@ export default function MoreMenu({
       options: TEXT_SIZE_OPTIONS,
       current: textSize,
       onSelect: setTextSize,
+      disabled: false,
     },
+  }
+
+  const runAndClose = (fn) => {
+    onClose()
+    fn?.()
   }
 
   return (
     <div
       role="menu"
       aria-label="Settings"
-      className="absolute right-0 top-full z-50 mt-2 max-h-[calc(100vh-5.5rem)] w-64 overflow-y-auto rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
+      className="absolute right-0 top-full z-50 mt-2 max-h-[calc(100vh-5.5rem)] w-[248px] overflow-y-auto rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
     >
-      <button
-        type="button"
-        role="menuitemcheckbox"
-        aria-checked={editorMode === 'markdown'}
-        onClick={toggleEditorMode}
-        className={rowClass}
-      >
-        {editorMode === 'richtext' ? (
-          <FileCode size={16} className="shrink-0" />
-        ) : (
-          <FileText size={16} className="shrink-0" />
-        )}
-        <span className="flex-1 text-left">Markdown mode</span>
-        <Switch checked={editorMode === 'markdown'} />
-      </button>
+      <ToggleRow
+        icon={markdownMode ? FileText : FileCode}
+        label="Markdown mode"
+        help="Shows formatting as symbols, like **bold**"
+        checked={markdownMode}
+        onToggle={toggleEditorMode}
+      />
 
       <Separator />
 
@@ -177,8 +189,9 @@ export default function MoreMenu({
               role="menuitem"
               aria-haspopup="menu"
               aria-expanded={expanded}
+              disabled={item.disabled}
               onClick={() => setSubmenu(expanded ? null : key)}
-              className={rowClass}
+              className={clsx(rowClass, item.disabled && 'pointer-events-none opacity-50')}
             >
               <Icon size={16} className="shrink-0" />
               <span className="flex-1 text-left">{item.label}</span>
@@ -218,6 +231,9 @@ export default function MoreMenu({
                     </button>
                   )
                 })}
+                {item.note && (
+                  <p className="px-2.5 pb-1 pt-0.5 text-[11px] text-zinc-400">{item.note}</p>
+                )}
               </div>
             )}
           </div>
@@ -233,16 +249,16 @@ export default function MoreMenu({
         onToggle={toggleCounter}
       />
       <ToggleRow
+        icon={PanelTop}
+        label="Formatting toolbar"
+        checked={showFixedToolbar}
+        onToggle={toggleFixedToolbar}
+      />
+      <ToggleRow
         icon={MessageSquare}
         label="Bubble toolbar"
         checked={showBubbleToolbar}
         onToggle={toggleBubbleToolbar}
-      />
-      <ToggleRow
-        icon={PanelTop}
-        label="Fixed toolbar"
-        checked={showFixedToolbar}
-        onToggle={toggleFixedToolbar}
       />
       <ToggleRow
         icon={SpellCheck}
@@ -256,10 +272,7 @@ export default function MoreMenu({
       <button
         type="button"
         role="menuitem"
-        onClick={() => {
-          onClose()
-          onOpenShortcuts()
-        }}
+        onClick={() => runAndClose(onOpenShortcuts)}
         className={rowClass}
       >
         <Keyboard size={16} className="shrink-0" />
@@ -269,10 +282,7 @@ export default function MoreMenu({
       <button
         type="button"
         role="menuitem"
-        onClick={() => {
-          onClose()
-          onToggleFocusMode()
-        }}
+        onClick={() => runAndClose(onToggleFocusMode)}
         className={rowClass}
       >
         <Focus size={16} className="shrink-0" />
@@ -282,10 +292,7 @@ export default function MoreMenu({
       <button
         type="button"
         role="menuitem"
-        onClick={() => {
-          onClose()
-          onToggleFullScreen()
-        }}
+        onClick={() => runAndClose(onToggleFullScreen)}
         className={rowClass}
       >
         {isFullScreen ? (
@@ -293,94 +300,95 @@ export default function MoreMenu({
         ) : (
           <Maximize size={16} className="shrink-0" />
         )}
-        <span className="flex-1 text-left">{isFullScreen ? 'Exit full screen' : 'Full screen'}</span>
+        <span className="flex-1 text-left">
+          {isFullScreen ? 'Exit full screen' : 'Full screen'}
+        </span>
         <ShortcutHint keys={{ mac: ['⌘', '⇧', 'F'], pc: ['Ctrl', 'Shift', 'F'] }} />
       </button>
-      <button
-        type="button"
-        role="menuitem"
-        onClick={() => {
-          onClose()
-          onCycleWidth()
-        }}
-        className={rowClass}
-      >
+      <button type="button" role="menuitem" onClick={onCycleWidth} className={rowClass}>
         <MoveHorizontal size={16} className="shrink-0" />
         <span className="flex-1 text-left">
           Width: {pageWidth === 'standard' ? 'Default' : pageWidth === 'wide' ? 'Wide' : 'Full'}
         </span>
       </button>
 
+      <div className="flex items-center gap-2.5 px-3 py-2 text-sm text-zinc-600 dark:text-zinc-300">
+        <Rows3 size={16} className="shrink-0" />
+        <span className="flex-1">Group pages</span>
+        <span className="flex items-center gap-1">
+          {[
+            { id: 'none', label: 'None' },
+            { id: 'date', label: 'Date' },
+          ].map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={groupPagesBy === option.id}
+              onClick={() => setGroupPagesBy(option.id)}
+              className={clsx(
+                'rounded-md px-2 py-0.5 text-xs transition-colors',
+                groupPagesBy === option.id
+                  ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                  : 'text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
+              )}
+            >
+              {option.label}
+            </button>
+          ))}
+        </span>
+      </div>
+
       <Separator />
 
       <button
         type="button"
         role="menuitem"
-        onClick={() => {
-          onClose()
-          onImport()
-        }}
+        onClick={() => runAndClose(onImport)}
         className={rowClass}
       >
         <Upload size={16} className="shrink-0" />
-        <span className="flex-1 text-left">Import.</span>
+        <span className="flex-1 text-left">Import…</span>
       </button>
       <button
         type="button"
         role="menuitem"
-        onClick={() => {
-          onClose()
-          onOpenExport()
-        }}
+        onClick={() => runAndClose(onOpenExport)}
         className={rowClass}
       >
         <Download size={16} className="shrink-0" />
-        <span className="flex-1 text-left">Export.</span>
+        <span className="flex-1 text-left">Export…</span>
       </button>
+      {onExportAll && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => runAndClose(onExportAll)}
+          className={rowClass}
+        >
+          <Download size={16} className="shrink-0" />
+          <span className="flex-1 text-left">Export all pages (.zip)</span>
+        </button>
+      )}
       <button
         type="button"
         role="menuitem"
-        onClick={() => {
-          onClose()
-          onSaveVersion()
-        }}
+        onClick={() => runAndClose(onSaveVersion)}
         className={rowClass}
       >
         <History size={16} className="shrink-0" />
         <span className="flex-1 text-left">Save version</span>
-        <ShortcutHint keys={{ mac: ['⌘', 'S'], pc: ['Ctrl', 'S'] }} />
+        <ShortcutHint keys={{ mac: ['⌘', '⇧', 'S'], pc: ['Ctrl', 'Shift', 'S'] }} />
       </button>
-
-      {activeSnapshots.length > 0 && (
-        <div className="mt-1 max-h-40 overflow-y-auto border-t border-zinc-100 pt-1 dark:border-zinc-800/70">
-          <div className="px-3 py-1 text-[10px] font-medium uppercase tracking-wide text-zinc-400">
-            Versions
-          </div>
-          {activeSnapshots.slice(0, 10).map((snap, index) => (
-            <button
-              key={snap.id}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                onClose()
-                onRestoreSnapshot(snap.id)
-              }}
-              className="flex w-full flex-col items-start rounded-md px-3 py-1.5 text-left text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-            >
-              <span className="w-full truncate">
-                <span className="tabular-nums text-zinc-400">
-                  {activeSnapshots.length - index}.
-                </span>{' '}
-                {snap.label}
-              </span>
-              <span className="text-[10px] text-zinc-400">
-                {formatSnapshotTime(snap.createdAt)}
-                {snap.source === 'manual' ? ' · manual' : ' · auto'}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => runAndClose(onOpenHistory)}
+        className={rowClass}
+      >
+        <History size={16} className="shrink-0" />
+        <span className="flex-1 text-left">Version history</span>
+        <ShortcutHint keys={{ mac: ['⌘', '⇧', 'H'], pc: ['Ctrl', 'Shift', 'H'] }} />
+      </button>
     </div>
   )
 }

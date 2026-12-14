@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pagePreview, searchPages } from './searchPages.js'
+import { pagePreview, pageSearchGroups, searchPages } from './searchPages.js'
 
 const pages = [
   { id: 'old', title: 'Old notes', content: 'alpha beta', updatedAt: 10 },
@@ -29,12 +29,39 @@ describe('searchPages', () => {
   })
 })
 
+describe('pageSearchGroups', () => {
+  it('shows recent pages except the current one when the query is empty', () => {
+    const groups = pageSearchGroups(pages, '', { currentPageId: 'new' })
+    expect(groups).toHaveLength(1)
+    expect(groups[0].label).toBe('Recent')
+    expect(groups[0].rows.map((r) => r.pageId)).toEqual(['mid', 'old'])
+    expect(pageSearchGroups([], '', {})).toEqual([])
+  })
+
+  it('separates this page from other pages and adds snippets with ranges', () => {
+    const groups = pageSearchGroups(pages, 'alpha', { currentPageId: 'mid' })
+    expect(groups.map((g) => g.label)).toEqual(['This page', 'Other pages'])
+    expect(groups[0].rows[0].pageId).toBe('mid')
+    const snippet = groups[0].rows[0].snippet
+    expect(snippet.text).toContain('alpha')
+    expect(snippet.matchRanges.length).toBeGreaterThan(0)
+    const range = snippet.matchRanges[0]
+    expect(snippet.text.slice(range.start, range.end).toLowerCase()).toBe('alpha')
+  })
+
+  it('uses the Pages label when only other pages match', () => {
+    const groups = pageSearchGroups(pages, 'markdown', { currentPageId: 'mid' })
+    expect(groups.map((g) => g.label)).toEqual(['Pages'])
+    expect(groups[0].rows[0].pageId).toBe('new')
+  })
+})
+
 describe('pagePreview', () => {
   it('strips markdown and truncates long content', () => {
     expect(pagePreview(pages[1])).toBe('Heading Something about markdown')
     const long = pagePreview({ content: 'word '.repeat(50) }, 20)
     expect(long.length).toBeLessThanOrEqual(20)
-    expect(long.endsWith('…')).toBe(true)
+    expect(long.endsWith('.')).toBe(true)
   })
 
   it('returns a placeholder for empty pages', () => {

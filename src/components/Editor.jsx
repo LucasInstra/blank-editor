@@ -1,9 +1,19 @@
 import { useStore } from '../store/useStore'
 import RichTextEditor from './editor/RichTextEditor'
 import MarkdownEditor from './editor/MarkdownEditor'
+import ReadOnlyPreview from './ReadOnlyPreview'
+import { formatSnapshotTime } from '../lib/pageHistory'
 
 export default function Editor() {
-  const { pages, activePageId, addPage, editorMode } = useStore()
+  const pages = useStore((s) => s.pages)
+  const activePageId = useStore((s) => s.activePageId)
+  const addPage = useStore((s) => s.addPage)
+  const editorMode = useStore((s) => s.editorMode)
+  const previewMarkdown = useStore((s) => s.previewMarkdown)
+  const previewSnapshot = useStore((s) => s.previewSnapshot)
+  const exitPreview = useStore((s) => s.exitPreview)
+  const restorePageSnapshot = useStore((s) => s.restorePageSnapshot)
+
   const activePage = pages.find((p) => p.id === activePageId)
 
   if (!activePage) {
@@ -18,6 +28,43 @@ export default function Editor() {
         </button>
       </div>
     )
+  }
+
+  if (previewSnapshot) {
+    return (
+      <div>
+        <div
+          data-export-hide="true"
+          className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm dark:border-zinc-800 dark:bg-zinc-900/60"
+        >
+          <span className="text-zinc-600 dark:text-zinc-300">
+            Previewing version from {formatSnapshotTime(previewSnapshot.createdAt)}
+            {previewSnapshot.label ? ` · ${previewSnapshot.label}` : ''}
+          </span>
+          <span className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={exitPreview}
+              className="rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              Keep this version
+            </button>
+            <button
+              type="button"
+              onClick={() => restorePageSnapshot(activePage.id, previewSnapshot.id)}
+              className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+            >
+              Restore this version
+            </button>
+          </span>
+        </div>
+        <ReadOnlyPreview content={previewSnapshot.content} className="min-h-[60vh] cursor-text" />
+      </div>
+    )
+  }
+
+  if (previewMarkdown) {
+    return <ReadOnlyPreview content={activePage.content} className="min-h-[60vh] cursor-text" />
   }
 
   const shared = {

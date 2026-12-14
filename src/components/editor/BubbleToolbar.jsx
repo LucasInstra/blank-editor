@@ -70,15 +70,8 @@ export default function BubbleToolbar({ editor }) {
 
   if (!editor) return null
 
-  const setLink = () => {
-    const prev = editor.getAttributes('link').href
-    const url = window.prompt('URL', prev || 'https://')
-    if (url === null) return
-    if (url === '') {
-      editor.chain().focus().extendMarkRange('link').unsetLink().run()
-      return
-    }
-    editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run()
+  const openLinkDialog = () => {
+    window.dispatchEvent(new CustomEvent('blank:edit-link'))
   }
 
   const deleteImage = () => {
@@ -122,7 +115,7 @@ export default function BubbleToolbar({ editor }) {
             <Underline size={16} />
           </ToolButton>
           <ToolButton
-            title={tip('Strikethrough', '⌘⇧S', 'Ctrl+Shift+S')}
+            title={tip('Strikethrough', '⌘⇧X', 'Ctrl+Shift+X')}
             active={active?.strike}
             onClick={() => editor.chain().focus().toggleStrike().run()}
           >
@@ -143,9 +136,9 @@ export default function BubbleToolbar({ editor }) {
             <Code size={16} />
           </ToolButton>
           <ToolButton
-            title="Link"
+            title={tip('Link', '⌘⇧U', 'Ctrl+Shift+U')}
             active={active?.link}
-            onClick={setLink}
+            onClick={openLinkDialog}
           >
             <LinkIcon size={16} />
           </ToolButton>

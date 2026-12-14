@@ -284,3 +284,22 @@ export function titleFromFilename(filename) {
   const withoutExt = base.replace(/\.(md|txt|markdown|text)$/i, '')
   return withoutExt.trim() || 'Imported page'
 }
+
+/** Download every page as Markdown files inside a single zip archive. */
+export async function exportAllPagesZip(pages) {
+  const list = pages || []
+  if (list.length === 0) return 0
+  const { default: JSZip } = await import('jszip')
+  const zip = new JSZip()
+  const used = new Map()
+  for (const page of list) {
+    const original = sanitizeFilename(page?.title || 'untitled')
+    const count = used.get(original) || 0
+    used.set(original, count + 1)
+    const name = count === 0 ? original : `${original}-${count + 1}`
+    zip.file(`${name}.md`, page?.content || '')
+  }
+  const blob = await zip.generateAsync({ type: 'blob' })
+  downloadBlob('blank-editor-pages.zip', blob)
+  return list.length
+}

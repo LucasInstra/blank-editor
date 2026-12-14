@@ -17,17 +17,29 @@ describe('countWordsFromMarkdown', () => {
 })
 
 describe('titleFromMarkdown', () => {
-  it('strips ATX heading markers', () => {
+  it('strips ATX heading markers and a trailing period', () => {
     expect(titleFromMarkdown('# Hello World\n\nbody')).toBe('Hello World')
+    expect(titleFromMarkdown('##  Section One.')).toBe('Section One')
   })
 
-  it('truncates to 30 chars', () => {
-    const long = '# ' + 'a'.repeat(40)
-    expect(titleFromMarkdown(long).length).toBe(30)
+  it('uses the first non-empty, non-divider line', () => {
+    expect(titleFromMarkdown('\n\n---\n\nMy meeting notes for today')).toBe('My meeting notes for')
   })
 
-  it('uses Untitled Page when empty', () => {
-    expect(titleFromMarkdown('')).toBe('Untitled Page')
+  it('keeps the first four words of a plain line', () => {
+    expect(titleFromMarkdown('One two three four five six')).toBe('One two three four')
+  })
+
+  it('truncates long plain titles to 32 chars with an ellipsis', () => {
+    const long = 'Supercalifragilisticexpialidocious ' + 'x'.repeat(40)
+    const title = titleFromMarkdown(long)
+    expect(title.endsWith('...')).toBe(true)
+    expect(title.length).toBeLessThanOrEqual(35)
+  })
+
+  it('returns an empty string when there is nothing to derive', () => {
+    expect(titleFromMarkdown('')).toBe('')
+    expect(titleFromMarkdown('---\n\n***')).toBe('')
   })
 })
 

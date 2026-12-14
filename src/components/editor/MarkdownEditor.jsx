@@ -11,6 +11,7 @@ import {
   markdownImageSnippet,
 } from '../../lib/imageCompress'
 import { LARGE_EDIT_CHARS, SNAPSHOT_IDLE_MS } from '../../lib/pageHistory'
+import { getPlainTextStats } from '../../lib/wordStats'
 
 export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
   const updatePage = useStore((s) => s.updatePage)
@@ -20,6 +21,7 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
   const hideSidebarIfFullWidth = useStore((s) => s.hideSidebarIfFullWidth)
   const spellcheck = useStore((s) => s.spellcheck)
   const setSelectedWordCount = useStore((s) => s.setSelectedWordCount)
+  const setSelectedCharacterCount = useStore((s) => s.setSelectedCharacterCount)
   const textareaRef = useRef(null)
   const idleTimerRef = useRef(null)
   const lastContentRef = useRef(content || '')
@@ -68,6 +70,7 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
 
   const handleChange = (e) => {
     setSelectedWordCount(0)
+    setSelectedCharacterCount(0)
     persist(e.target.value)
   }
 
@@ -76,14 +79,38 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
     const { selectionStart, selectionEnd, value } = el
     if (selectionStart === selectionEnd) {
       setSelectedWordCount(0)
+      setSelectedCharacterCount(0)
       return
     }
-    setSelectedWordCount(
-      countWordsFromPlainText(value.slice(selectionStart, selectionEnd))
-    )
+    const selectedText = value.slice(selectionStart, selectionEnd)
+    setSelectedWordCount(countWordsFromPlainText(selectedText))
+    setSelectedCharacterCount(getPlainTextStats(selectedText).characterCount)
   }
 
   const handleKeyDown = (e) => {
+    if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault()
+      const el = e.currentTarget
+      const start = el.selectionStart
+      const end = el.selectionEnd
+      if (e.shiftKey) {
+        const lineStart = content.lastIndexOf('\n', start - 1) + 1
+        if (content.slice(lineStart, lineStart + 2) === '  ') {
+          const next = content.slice(0, lineStart) + content.slice(lineStart + 2)
+          persist(next)
+          requestAnimationFrame(() => {
+            el.selectionStart = el.selectionEnd = Math.max(lineStart, start - 2)
+          })
+        }
+        return
+      }
+      const next = content.slice(0, start) + '  ' + content.slice(end)
+      persist(next)
+      requestAnimationFrame(() => {
+        el.selectionStart = el.selectionEnd = start + 2
+      })
+      return
+    }
     if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return
     if (e.shiftKey) {
       if (redoModeSwitch()) e.preventDefault()
@@ -149,8 +176,9 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
     return () => {
       if (idleTimerRef.current) clearTimeout(idleTimerRef.current)
       setSelectedWordCount(0)
+      setSelectedCharacterCount(0)
     }
-  }, [setSelectedWordCount])
+  }, [setSelectedWordCount, setSelectedCharacterCount])
 
   return (
     <textarea
@@ -160,7 +188,10 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
       onPaste={handlePaste}
       onKeyDown={handleKeyDown}
       onSelect={(e) => reportSelection(e.currentTarget)}
-      onBlur={() => setSelectedWordCount(0)}
+      onBlur={() => {
+        setSelectedWordCount(0)
+        setSelectedCharacterCount(0)
+      }}
       onFocus={hideSidebarIfFullWidth}
       placeholder="Start writing..."
       spellCheck={spellcheck}
