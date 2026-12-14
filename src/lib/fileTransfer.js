@@ -41,7 +41,7 @@ export function wrapHtmlDocument(title, bodyHtml, pageWidth = 'standard') {
       ? 'max-width: none; width: 100%;'
       : pageWidth === 'wide'
         ? 'max-width: 64rem;' /* matches app Wide (max-w-5xl) */
-        : 'max-width: 48rem;' /* matches app Default (max-w-3xl) */
+        : 'max-width: 51.25rem;' /* matches app Default (max-w-[820px]) */
   const sidePad = pageWidth === 'full' ? '1.5rem' : '1.25rem'
 
   return `<!DOCTYPE html>

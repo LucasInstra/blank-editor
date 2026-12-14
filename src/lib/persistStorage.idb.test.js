@@ -97,6 +97,18 @@ describe('idbStorage with IndexedDB', () => {
     await expect(readRawIDB('lifecycle-1')).resolves.toBe('{"v":"typed"}')
   })
 
+  it('keeps a newer edit made while an earlier flush is in flight', async () => {
+    await storage.idbStorage.setItem('race-1', '{"v":"old"}')
+    const firstFlush = storage.flushPersistedWrites()
+    await storage.idbStorage.setItem('race-1', '{"v":"new"}')
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await firstFlush
+    await storage.flushPersistedWrites()
+    await expect(readRawIDB('race-1')).resolves.toBe('{"v":"new"}')
+    expect(window.localStorage.getItem('race-1:fallback')).toBeNull()
+  })
+
   it('drops corrupt JSON from both localStorage and IndexedDB instead of rejecting', async () => {
     window.localStorage.setItem('corrupt-1', '{not json')
     await expect(storage.idbStorage.getItem('corrupt-1')).resolves.toBeNull()

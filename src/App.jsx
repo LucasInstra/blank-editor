@@ -1,12 +1,14 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import Layout from './components/Layout'
 import { useStore } from './store/useStore'
-import { subscribeToExternalWrites } from './lib/persistStorage'
+import {
+  ignorePendingForNextRead,
+  subscribeToExternalWrites,
+  suppressNextWriteAnnounce,
+} from './lib/persistStorage'
 
 // The TipTap editor is the largest dependency; load it after the shell paints.
 const Editor = lazy(() => import('./components/Editor'))
-
-const HYDRATION_TIMEOUT_MS = 2000
 
 function App() {
   const [ready, setReady] = useState(() => useStore.persist.hasHydrated())
@@ -15,11 +17,9 @@ function App() {
   useEffect(() => {
     let cancelled = false
     let unsub = null
-    let timeoutId = null
     const finish = () => {
       if (cancelled) return
       cancelled = true
-      if (timeoutId) clearTimeout(timeoutId)
       unsub?.()
       useStore.getState().initStore()
       setReady(true)
@@ -29,28 +29,24 @@ function App() {
       return undefined
     }
     unsub = useStore.persist.onFinishHydration(finish)
-    // Storage corruption or a rejected hydrate never fires onFinishHydration;
-    // fall through to a working local editor instead of an endless loader.
-    timeoutId = setTimeout(() => {
-      if (!cancelled && !useStore.persist.hasHydrated()) {
-        console.warn('[store] hydration timed out; continuing with local state')
-        finish()
-      }
-    }, HYDRATION_TIMEOUT_MS)
     return () => {
       cancelled = true
-      if (timeoutId) clearTimeout(timeoutId)
       unsub?.()
     }
   }, [])
 
-  // Another tab wrote the IndexedDB store: reload pages/preferences here and
-  // bump a React-only counter so the editor shows the fresh content. Only
-  // listen after initial hydration so the two runs never overlap.
+  // Another tab wrote the IndexedDB store: read the remote value (ignoring any
+  // unsent local batch), merge pages per id/updatedAt, then persist the merged
+  // state once without echoing a broadcast back. Only listen after hydration.
   useEffect(() => {
     if (!ready) return undefined
     return subscribeToExternalWrites(() => {
+      ignorePendingForNextRead()
       void useStore.persist.rehydrate().then(() => {
+        suppressNextWriteAnnounce()
+        useStore.setState((state) => ({
+          externalContentVersion: state.externalContentVersion + 1,
+        }))
         setSyncVersion((v) => v + 1)
       })
     })

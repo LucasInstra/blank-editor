@@ -1,23 +1,23 @@
 # Blank Page
 
-A minimalist, distraction-free writing app for the browser. No accounts, no servers, no setup: just open the site and write. Everything is saved locally in your browser.
+A minimalist, distraction-free writing app for the browser. No accounts, no servers, no setup: just open the site and write. Pages and preferences are saved locally in your browser; the only network requests are Google Fonts (with local fallbacks) and the local dev/preview server.
 
 ## Features
 
 - **Distraction-free editor** with rich-text and Markdown source modes sharing one document, plus a read-only Markdown preview (`Ctrl+P`)
-- **Pages sidebar** with create, rename, delete, pin/unpin, drag to pin or reorder, arrow-key navigation, and `Delete` to remove the open page
+- **Pages sidebar** with create, rename, delete, pin/unpin, drag a page onto Pinned to pin it and drag pinned pages to reorder them, arrow-key navigation, and `Delete` to remove the open page
 - **Page menu** (title or row "…") with Pin, Rename, History, Download (Markdown, HTML, plain text, JPG, PDF) and Delete
 - **Share menu** in the header with Copy as Markdown and Markdown/plain text/HTML downloads
 - **Automatic titles** derived from the first line (headings keep their text, plain lines keep the first four words)
-- **Page search** with `Ctrl+K` (or `Cmd+K`) or the sidebar search icon: recent pages, instant content matches grouped into "This page" / "Other pages", highlighted snippets, and keyboard navigation
+- **Page search** with `Ctrl+K` (or `Cmd+K`) or the sidebar search icon: recent pages when empty, instant content matches grouped into "This page" and "Other pages" (or "Pages" when the open page does not match), highlighted snippets, and keyboard navigation
 - **Auto-save** to IndexedDB, with automatic and manual version snapshots
-- **Version history panel** (`Ctrl+Shift+H`): versions grouped by day with word-count changes, on-page preview, restore, and keep
+- **Version history panel** (`Ctrl+Shift+H`): versions grouped by day with word-count changes, on-page preview, restore, and "Save current version"
 - **Appearance settings**: System, Light, and Dark themes matching blank.page's zinc palette; Sans, Serif, and Mono typefaces; Small, Regular, and Large text sizes
 - **Formatting toolbar** at the bottom (bold, italic, underline, strikethrough, inline code, link, H1-H3, numbered list, bulleted list, quote), slash commands (`/`), emoji picker (`:`), Markdown input rules, link dialog, and paste without formatting
 - **Local account and profile**: sidebar account menu (Account, Export pages), Account modal (storage, page count, Edit profile, Export pages, Delete all pages) and Profile modal (local avatar and name)
 - **Word counter** with selection count, Words/Characters switch, reading time, and per-page word or character goals with a progress bar and confetti
-- **Focus mode** (`Ctrl+.`) and full screen (`Ctrl+Shift+F`); the header fades while you type and returns when you reach the top edge
-- **Import and export**: drag-and-drop `.md`/`.txt` files to import, export Markdown, HTML, plain text, JPG, PDF (Share menu and page menu), and export all pages as a Markdown `.zip`
+- **Focus mode** (`Ctrl+.`) and full screen (`Ctrl+Shift+F`); on screens 1280px or wider the header fades while you type and returns when you reach the top edge or focus a header control
+- **Import and export**: drag-and-drop `.md`/`.txt` files to import; Share menu exports Markdown, plain text and HTML; the page menu (title or sidebar row "…") adds JPG and PDF downloads; Account/Export pages downloads all pages as a Markdown `.zip`
 - **Keyboard shortcuts panel** (`Ctrl+Shift+K`) with clickable actions
 
 ## Keyboard shortcuts
@@ -90,7 +90,7 @@ npm run lint
 
 ## Data and privacy
 
-Pages, preferences, and version snapshots are stored only in the browser (IndexedDB `blank-editor`, with `localStorage` as fallback). Existing `localStorage` data migrates automatically on first load. Nothing is sent to a server.
+Pages, preferences, and version snapshots are stored only in the browser (IndexedDB `blank-editor`, with `localStorage` as fallback). Existing `localStorage` data migrates automatically on first load. No app data is sent to a server; Google Fonts are the only third-party request.
 
 ## License
 

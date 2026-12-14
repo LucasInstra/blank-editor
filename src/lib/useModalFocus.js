@@ -12,14 +12,17 @@ function focusableItems(node) {
 
 /**
  * Dialog focus management: moves focus inside on mount, traps Tab, closes on
- * Escape (before the global shortcut ladder), and restores focus on unmount.
+ * Escape (before lower layers) and restores focus to the opener on unmount.
+ * Pass `onEscape` to customize what Escape does inside the dialog.
  */
-export function useModalFocus(onClose) {
+export function useModalFocus(onClose, { onEscape } = {}) {
   const ref = useRef(null)
   const onCloseRef = useRef(onClose)
+  const onEscapeRef = useRef(onEscape)
 
   useEffect(() => {
     onCloseRef.current = onClose
+    onEscapeRef.current = onEscape
   })
 
   useEffect(() => {
@@ -30,7 +33,10 @@ export function useModalFocus(onClose) {
       const first = focusableItems(node)[0]
       ;(first || node).focus?.()
     })
-    const unregisterEscape = registerEscape(() => onCloseRef.current?.())
+    const unregisterEscape = registerEscape(() => {
+      if (onEscapeRef.current) onEscapeRef.current()
+      else onCloseRef.current?.()
+    })
     const onKey = (e) => {
       if (e.key !== 'Tab' || !node) return
       const items = focusableItems(node)

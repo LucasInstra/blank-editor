@@ -1,7 +1,7 @@
 import { Extension } from '@tiptap/core'
 import { useStore } from '../../store/useStore'
 
-/** When TipTap history is empty, ⌘Z / ⌘⇧Z undoes or redoes a mode switch. */
+/** Pending mode-switch undo wins over editor history, then falls back to it. */
 export const ModeSwitchHistory = Extension.create({
   name: 'modeSwitchHistory',
   priority: 1010,
@@ -9,6 +9,14 @@ export const ModeSwitchHistory = Extension.create({
   addKeyboardShortcuts() {
     return {
       'Mod-z': () => {
+        const state = useStore.getState()
+        if (
+          state.modeSwitchPending &&
+          state.modeSwitchPendingPageId === state.activePageId &&
+          state.undoModeSwitch()
+        ) {
+          return true
+        }
         if (this.editor.can().undo()) {
           return this.editor.commands.undo()
         }

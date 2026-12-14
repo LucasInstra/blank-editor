@@ -8,6 +8,7 @@ import {
   MAX_SNAPSHOTS_PER_PAGE,
 } from '../lib/pageHistory'
 import { idbStorage } from '../lib/persistStorage'
+import { titleFromMarkdown } from '../lib/markdown'
 
 const createPage = () => ({
   id: nanoid(10),
@@ -54,21 +55,61 @@ function normalizePage(page) {
   }
 }
 
+const SnapshotSchema = z
+  .object({
+    id: z.string().min(1),
+    content: z.string().catch(''),
+    createdAt: z.number().finite().catch(0),
+    source: z.enum(['auto', 'manual']).catch('auto'),
+    label: z.string().catch(''),
+  })
+  .passthrough()
+
+function normalizeSnapshots(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const result = {}
+  for (const [pageId, list] of Object.entries(raw)) {
+    if (!Array.isArray(list)) continue
+    const valid = list
+      .map((item) => SnapshotSchema.safeParse(item))
+      .filter((parsed) => parsed.success)
+      .map((parsed) => parsed.data)
+      .slice(0, MAX_SNAPSHOTS_PER_PAGE)
+    if (valid.length > 0) result[pageId] = valid
+  }
+  return result
+}
+
 export function normalizePersisted(persisted) {
   if (!persisted || typeof persisted !== 'object') return persisted
   const normalized = {
     ...persisted,
-    pageSnapshots:
-      persisted.pageSnapshots && typeof persisted.pageSnapshots === 'object'
-        ? persisted.pageSnapshots
-        : {},
+    pageSnapshots: normalizeSnapshots(persisted.pageSnapshots),
     counterMode: persisted.counterMode === 'characters' ? 'characters' : 'words',
   }
   // Only replace pages when the stored value actually has a pages array.
   if (Array.isArray(persisted.pages)) {
-    normalized.pages = persisted.pages.map(normalizePage).filter(Boolean)
+    const pages = persisted.pages.map(normalizePage).filter(Boolean)
+    normalized.pages = pages
+    normalized.activePageId = pages.some((p) => p.id === persisted.activePageId)
+      ? persisted.activePageId
+      : (pages[0]?.id ?? null)
   }
   return normalized
+}
+
+/** Per-page merge for cross-tab sync: newer updatedAt wins, local-only pages survive. */
+function mergePageLists(localPages, remotePages) {
+  const localById = new Map((localPages || []).map((p) => [p.id, p]))
+  const remoteIds = new Set(remotePages.map((p) => p.id))
+  const merged = remotePages.map((remote) => {
+    const local = localById.get(remote.id)
+    return local && (local.updatedAt || 0) > (remote.updatedAt || 0) ? local : remote
+  })
+  for (const local of localPages || []) {
+    if (!remoteIds.has(local.id)) merged.push(local)
+  }
+  return merged
 }
 
 export const useStore = create(
@@ -402,7 +443,10 @@ export const useStore = create(
             label: 'Before restore',
           })
         }
-        get().updatePage(pageId, { content: snap.content })
+        get().updatePage(pageId, {
+          content: snap.content,
+          ...(page.isCustomTitle ? {} : { title: titleFromMarkdown(snap.content) || '' }),
+        })
         set((s) => ({
           externalContentVersion: s.externalContentVersion + 1,
           previewSnapshot: null,
@@ -441,7 +485,12 @@ export const useStore = create(
           externalContentVersion: state.externalContentVersion + 1,
           pages: state.pages.map((p) =>
             p.id === pageId
-              ? { ...p, content: entry.content, updatedAt: Date.now() }
+              ? {
+                  ...p,
+                  content: entry.content,
+                  title: p.isCustomTitle ? p.title : titleFromMarkdown(entry.content) || '',
+                  updatedAt: Date.now(),
+                }
               : p
           ),
         })
@@ -471,7 +520,12 @@ export const useStore = create(
           externalContentVersion: state.externalContentVersion + 1,
           pages: state.pages.map((p) =>
             p.id === pageId
-              ? { ...p, content: entry.content, updatedAt: Date.now() }
+              ? {
+                  ...p,
+                  content: entry.content,
+                  title: p.isCustomTitle ? p.title : titleFromMarkdown(entry.content) || '',
+                  updatedAt: Date.now(),
+                }
               : p
           ),
         })
@@ -487,7 +541,7 @@ export const useStore = create(
               activePageId: newPage.id,
             }
           }
-          if (!state.activePageId && state.pages.length > 0) {
+          if (!state.pages.some((p) => p.id === state.activePageId)) {
             return { activePageId: state.pages[0].id }
           }
           return {}
@@ -500,17 +554,23 @@ export const useStore = create(
       migrate: (persisted) => normalizePersisted(persisted),
       merge: (persisted, current) => {
         const normalized = normalizePersisted(persisted) || {}
-        const pages = normalized.pages || current.pages
+        const pages = Array.isArray(normalized.pages)
+          ? mergePageLists(current.pages, normalized.pages)
+          : current.pages
         // Cross-tab hydration keeps this tab on its own page when it still exists.
         const keepActive =
           current.activePageId && pages.some((p) => p.id === current.activePageId)
             ? current.activePageId
             : null
+        const remoteActive =
+          normalized.activePageId && pages.some((p) => p.id === normalized.activePageId)
+            ? normalized.activePageId
+            : null
         return {
           ...current,
           ...normalized,
           pages,
-          activePageId: keepActive ?? normalized.activePageId ?? current.activePageId,
+          activePageId: keepActive ?? remoteActive ?? pages[0]?.id ?? null,
           pageSnapshots: normalized.pageSnapshots || current.pageSnapshots,
           counterMode: normalized.counterMode || current.counterMode,
         }

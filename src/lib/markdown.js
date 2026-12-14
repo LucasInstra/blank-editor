@@ -9,31 +9,52 @@ const turndown = new TurndownService({
   bulletListMarker: '-',
 })
 turndown.use(gfm)
+// Keep marks that TipTap serializes with custom syntax when pasting HTML.
+turndown.addRule('underline', {
+  filter: ['u'],
+  replacement: (content) => (content.trim() ? `++${content}++` : content),
+})
+turndown.addRule('highlight', {
+  filter: ['mark'],
+  replacement: (content) => (content.trim() ? `==${content}==` : content),
+})
 
-// TipTap serializes underline as ++text++; teach marked the same syntax.
-const underlineExtension = {
-  name: 'underline',
-  level: 'inline',
-  start(src) {
-    const index = src.indexOf('++')
-    return index === -1 ? undefined : index
-  },
-  tokenizer(src) {
-    const match = /^\+\+([^+\n]+?)\+\+/.exec(src)
-    if (!match) return undefined
-    return {
-      type: 'underline',
-      raw: match[0],
-      text: match[1],
-      tokens: this.lexer.inlineTokens(match[1]),
-    }
-  },
-  renderer(token) {
-    return `<u>${this.parser.parseInline(token.tokens)}</u>`
-  },
+// TipTap serializes underline as ++text++ and highlight as ==text==; teach marked both.
+function markedPairExtension(name, marker, tag) {
+  const escaped = marker
+    .split('')
+    .map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('')
+  const pattern = new RegExp(`^${escaped}([^${marker[0]}\\n]+?)${escaped}`)
+  return {
+    name,
+    level: 'inline',
+    start(src) {
+      const index = src.indexOf(marker)
+      return index === -1 ? undefined : index
+    },
+    tokenizer(src) {
+      const match = pattern.exec(src)
+      if (!match) return undefined
+      return {
+        type: name,
+        raw: match[0],
+        text: match[1],
+        tokens: this.lexer.inlineTokens(match[1]),
+      }
+    },
+    renderer(token) {
+      return `<${tag}>${this.parser.parseInline(token.tokens)}</${tag}>`
+    },
+  }
 }
 
-marked.use({ extensions: [underlineExtension] })
+marked.use({
+  extensions: [
+    markedPairExtension('underline', '++', 'u'),
+    markedPairExtension('highlight', '==', 'mark'),
+  ],
+})
 marked.setOptions({ gfm: true, breaks: false })
 
 /**
@@ -75,6 +96,7 @@ export function stripMarkdownForCount(markdown) {
     .replace(/^\s*\d+\.\s+/gm, '')
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\+\+|==/g, ' ')
     .replace(/[*_~>`|#]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -107,14 +129,17 @@ export function titleFromMarkdown(markdown, maxLen = 32) {
     }
   }
   if (!first) return ''
-  if (/^#{1,6}/.test(first)) {
-    return first
+  const unwrapped = first
+    .replace(/\+\+([^+\n]+?)\+\+/g, '$1')
+    .replace(/==([^=\n]+?)==/g, '$1')
+  if (/^#{1,6}/.test(unwrapped)) {
+    return unwrapped
       .replace(/^#{1,6}\s*/, '')
       .replace(/\s+/g, ' ')
       .replace(/\.$/, '')
       .trim()
   }
-  const words = first
+  const words = unwrapped
     .replace(/[.,;:!?](\s|$)/g, '$1')
     .replace(/\s+/g, ' ')
     .trim()

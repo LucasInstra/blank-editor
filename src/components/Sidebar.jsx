@@ -57,7 +57,7 @@ export default function Sidebar({
     }
   }, [menu])
 
-  // Escape closes sidebar menus before lower layers (preview, panels, focus).
+  // Escape closes sidebar menus and inline rename before lower layers.
   useEffect(() => {
     if (!menu && !accountMenu) return undefined
     return registerEscape(() => {
@@ -65,6 +65,14 @@ export default function Sidebar({
       else setAccountMenu(false)
     })
   }, [menu, accountMenu])
+
+  useEffect(() => {
+    if (!editingPageId) return undefined
+    return registerEscape(() => {
+      setEditingPageId(null)
+      setEditTitle('')
+    })
+  }, [editingPageId])
 
   const { pinned, unpinned } = useMemo(() => {
     const pin = []
@@ -247,11 +255,11 @@ export default function Sidebar({
       <button
         type="button"
         aria-label="Close sidebar"
-        className="fixed inset-0 z-40 bg-black/40 md:hidden"
+        className="fixed inset-0 z-[53] bg-black/40 md:hidden"
         onClick={toggleSidebar}
       />
       <aside
-        className="fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col border-r border-zinc-200 bg-[#fbfaf8] text-sm text-zinc-900 dark:border-dashed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50"
+        className="fixed inset-y-0 left-0 z-[54] flex w-[260px] flex-col border-r border-zinc-200 bg-[#fbfaf8] text-sm text-zinc-900 dark:border-dashed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50"
         data-testid="sidebar"
       >
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 pb-2 pt-12">

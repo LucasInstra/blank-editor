@@ -17,7 +17,7 @@ no-backend app.
 | Auth / billing / sharing | None | OTP e-mail, Stripe, public links, profiles | Out of scope for a backend-less app. |
 | AI / dictation | None | OpenRouter/Claude, Deepgram | Out of scope (requires API keys and a server proxy). |
 | Validation | Hand-written normalization | Zod schemas | Ported **Zod 4** (`PageSchema`) for persisted page validation. |
-| Toasts/menus/dialogs | Custom components | Radix UI / Sonner style primitives | Deferred: current components already pass keyboard/Esc review; revisit if a11y audit requires it. |
+| Toasts/menus/dialogs | Custom components with a shared Escape stack and modal focus trap | Radix UI / Sonner style primitives | Deferred: Escape layering and modal focus/restore are handled by `escapeStack.js` and `useModalFocus.js`; revisit Radix if a full menu a11y audit requires it. |
 | Bundle shape | One ~1.3 MB chunk | Split by route/feature | Lazy `Editor` route + dynamic imports for jsPDF, html-to-image, JSZip, canvas-confetti. Entry is ~485 kB (150 kB gzip), TipTap chunks load on demand. |
 
 ## Beyond both projects

@@ -7,6 +7,7 @@ import { getPlainTextStats } from '../../lib/wordStats'
 import { LARGE_EDIT_CHARS, SNAPSHOT_IDLE_MS } from '../../lib/pageHistory'
 import { filterSlashCommands, getSlashState } from '../../lib/slashCommands'
 import { getEmojiResults, getEmojiTriggerState, pushRecentEmoji } from '../../lib/emoji'
+import { registerEscape } from '../../lib/escapeStack'
 import FixedToolbar from './FixedToolbar'
 import SlashMenu from './SlashMenu'
 import EmojiPicker from './EmojiPicker'
@@ -288,6 +289,23 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
     setEmoji((prev) => (prev ? { ...prev, index } : prev))
   }, [])
 
+  // The open popups join the Escape stack above focus mode and any side panel.
+  useEffect(() => {
+    if (!editor || !slash) return undefined
+    return registerEscape(() => {
+      dismissedSlashRef.current = `${slash.from}:${slash.to}:${slash.query}`
+      setSlash(null)
+    })
+  }, [editor, slash])
+
+  useEffect(() => {
+    if (!editor || !emoji) return undefined
+    return registerEscape(() => {
+      dismissedEmojiRef.current = `${emoji.from}:${emoji.to}:${emoji.query}`
+      setEmoji(null)
+    })
+  }, [editor, emoji])
+
   // Slash menu keyboard navigation (captured before the editor handles keys)
   useEffect(() => {
     if (!editor || !slash) return
@@ -375,7 +393,13 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
     if (next === current) return
     applyingExternalContent.current = true
     lastMarkdownRef.current = next
-    editor.commands.setContent(next, { contentType: 'markdown' })
+    // Sync external content (page change, restore, cross-tab) without emitting an
+    // update or pushing a history entry, otherwise Mod-Z would swallow mode undo.
+    editor
+      .chain()
+      .setMeta('addToHistory', false)
+      .setContent(next, { contentType: 'markdown', emitUpdate: false })
+      .run()
     queueMicrotask(() => {
       applyingExternalContent.current = false
     })

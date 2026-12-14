@@ -42,6 +42,11 @@ describe('titleFromMarkdown', () => {
     expect(titleFromMarkdown('')).toBe('')
     expect(titleFromMarkdown('---\n\n***')).toBe('')
   })
+
+  it('ignores underline and highlight markers in titles and word counts', () => {
+    expect(titleFromMarkdown('==hello== ++world++')).toBe('hello world')
+    expect(countWordsFromMarkdown('==hello== ++world++')).toBe(2)
+  })
 })
 
 describe('markdownToSafeHtml', () => {
@@ -77,9 +82,10 @@ describe('markdownToSafeHtml', () => {
     expect(html).toContain('styled')
   })
 
-  it('renders TipTap underline syntax as <u>', () => {
+  it('renders TipTap underline and highlight syntax', () => {
     expect(markdownToSafeHtml('++hi++')).toContain('<u>hi</u>')
     expect(markdownToSafeHtml('a ++bold++ b')).toContain('<u>bold</u>')
+    expect(markdownToSafeHtml('==hi==')).toContain('<mark>hi</mark>')
   })
 
   it('returns an empty string for empty input', () => {
@@ -99,5 +105,11 @@ describe('htmlToMarkdown', () => {
     const md = htmlToMarkdown('<ul><li>one</li><li>two</li></ul>')
     expect(md).toMatch(/one/)
     expect(md).toMatch(/two/)
+  })
+
+  it('keeps underline and highlight marks like TipTap does', () => {
+    const md = htmlToMarkdown('<p>Hello <u>under</u> and <mark>hi</mark></p>')
+    expect(md).toContain('++under++')
+    expect(md).toContain('==hi==')
   })
 })

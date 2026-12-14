@@ -5,14 +5,17 @@ const STORE_NAME = 'kv'
 const DB_VERSION = 1
 const CHANNEL_NAME = 'blank-editor-sync'
 const WRITE_DEBOUNCE_MS = 100
-const IDB_READ_TIMEOUT_MS = 1500
 
 let dbPromise = null
 let channel = null
 const listeners = new Set()
 const pendingWrites = new Map()
+const inFlightWrites = new Map()
 let flushTimer = null
 let flushPromise = null
+let initialReadDone = false
+let ignorePendingOnce = false
+let suppressAnnounceOnce = false
 
 const fallbackKey = (name) => `${name}:fallback`
 
@@ -85,6 +88,16 @@ function announceWrite(name) {
   }
 }
 
+/** Skip the next broadcast (used after merging a remote update to avoid loops). */
+export function suppressNextWriteAnnounce() {
+  suppressAnnounceOnce = true
+}
+
+/** Read the persisted value even if this tab has unsent local writes. */
+export function ignorePendingForNextRead() {
+  ignorePendingOnce = true
+}
+
 /**
  * createJSONStorage parses the returned string with JSON.parse and turns a
  * parse error into a rejected hydration. Validate here so corrupt values are
@@ -103,11 +116,18 @@ function validStored(raw, name) {
 }
 
 function writeFallback(entries) {
-  for (const [name, value] of entries) {
+  const merged = new Map(entries)
+  // Pending writes are newer than the batch that just failed.
+  for (const [name, value] of pendingWrites.entries()) merged.set(name, value)
+  for (const [name, value] of merged.entries()) {
     legacySet(name, value)
     legacySet(fallbackKey(name), '1')
   }
-  for (const [name] of entries) announceWrite(name)
+  const suppress = suppressAnnounceOnce
+  suppressAnnounceOnce = false
+  if (!suppress) {
+    for (const name of merged.keys()) announceWrite(name)
+  }
 }
 
 async function flushPendingWrites() {
@@ -115,11 +135,15 @@ async function flushPendingWrites() {
   if (pendingWrites.size === 0) return
   const entries = Array.from(pendingWrites.entries())
   pendingWrites.clear()
+  for (const [name, value] of entries) inFlightWrites.set(name, value)
 
   let db
   try {
     db = await getDB()
   } catch (err) {
+    for (const [name, value] of entries) {
+      if (inFlightWrites.get(name) === value) inFlightWrites.delete(name)
+    }
     console.warn('[storage] IndexedDB unavailable, keeping localStorage fallback', err)
     writeFallback(entries)
     return
@@ -129,12 +153,24 @@ async function flushPendingWrites() {
     const tx = db.transaction(STORE_NAME, 'readwrite')
     for (const [name, value] of entries) tx.store.put(value, name)
     await tx.done
-    for (const [name] of entries) {
+    for (const [name, value] of entries) {
+      if (inFlightWrites.get(name) === value) inFlightWrites.delete(name)
+      // A newer edit is pending or in another flush: leave its fallback copy alone.
+      if (pendingWrites.has(name) || inFlightWrites.has(name)) continue
+      const fallbackValue = legacyGet(fallbackKey(name)) === '1' ? legacyGet(name) : null
+      if (fallbackValue != null && fallbackValue !== value) continue
       legacyRemove(name)
       legacyRemove(fallbackKey(name))
     }
-    for (const [name] of entries) announceWrite(name)
+    const suppress = suppressAnnounceOnce
+    suppressAnnounceOnce = false
+    if (!suppress) {
+      for (const [name] of entries) announceWrite(name)
+    }
   } catch (err) {
+    for (const [name, value] of entries) {
+      if (inFlightWrites.get(name) === value) inFlightWrites.delete(name)
+    }
     console.warn('[storage] IndexedDB write failed, keeping localStorage fallback', err)
     writeFallback(entries)
   }
@@ -151,13 +187,16 @@ export function flushPersistedWrites() {
 }
 
 /**
- * Copy pending writes synchronously to localStorage before the page goes away.
- * IndexedDB transactions started during unload are not guaranteed to commit,
- * so the fallback copy (marked with ":fallback") is what getItem reads next time.
+ * Copy pending and in-flight writes synchronously to localStorage before the
+ * page goes away. IndexedDB transactions started during unload are not
+ * guaranteed to commit, so the fallback copy (marked with ":fallback") is what
+ * getItem reads next time. Pending writes win over older in-flight batches.
  */
 function preservePendingForUnload() {
-  if (pendingWrites.size === 0) return
-  for (const [name, value] of pendingWrites.entries()) {
+  if (pendingWrites.size === 0 && inFlightWrites.size === 0) return
+  const merged = new Map(inFlightWrites)
+  for (const [name, value] of pendingWrites.entries()) merged.set(name, value)
+  for (const [name, value] of merged.entries()) {
     legacySet(name, value)
     legacySet(fallbackKey(name), '1')
   }
@@ -177,14 +216,15 @@ if (typeof window !== 'undefined') {
   }
 }
 
-/**
- * Zustand persist storage backed by IndexedDB (blank.page-style document store).
- * Writes are coalesced (100ms) so fast typing does not hammer IndexedDB or spam
- * other tabs. A legacy localStorage entry is migrated on first read. Whenever
- * IndexedDB fails or the tab unloads, a newer localStorage copy marked as
- * fallback takes precedence on the next read and is promoted back to IndexedDB.
- */
-async function readStored(name) {
+function scheduleFlush() {
+  if (flushTimer) clearTimeout(flushTimer)
+  flushTimer = setTimeout(() => {
+    flushTimer = null
+    flushPersistedWrites()
+  }, WRITE_DEBOUNCE_MS)
+}
+
+async function readStored(name, skipLocalWait) {
   // Emergency/fallback copy wins over possibly stale IndexedDB data.
   if (legacyGet(fallbackKey(name)) === '1') {
     const fallback = validStored(legacyGet(name), name)
@@ -192,8 +232,10 @@ async function readStored(name) {
       try {
         const db = await getDB()
         await db.put(STORE_NAME, fallback, name)
-        legacyRemove(name)
-        legacyRemove(fallbackKey(name))
+        if (!pendingWrites.has(name)) {
+          legacyRemove(name)
+          legacyRemove(fallbackKey(name))
+        }
       } catch {
         // Keep using the localStorage fallback while IndexedDB is unavailable.
       }
@@ -203,7 +245,7 @@ async function readStored(name) {
     legacyRemove(fallbackKey(name))
   }
 
-  if (flushPromise) {
+  if (!skipLocalWait && flushPromise) {
     try {
       await flushPromise
     } catch {
@@ -244,32 +286,21 @@ async function readStored(name) {
   }
 }
 
-let initialReadDone = false
-
-function scheduleFlush() {
-  if (flushTimer) clearTimeout(flushTimer)
-  flushTimer = setTimeout(() => {
-    flushTimer = null
-    flushPersistedWrites()
-  }, WRITE_DEBOUNCE_MS)
-}
-
+/**
+ * Zustand persist storage backed by IndexedDB (blank.page-style document store).
+ * Writes are coalesced (100ms) so fast typing does not hammer IndexedDB or spam
+ * other tabs. A legacy localStorage entry is migrated on first read. Whenever
+ * IndexedDB fails or the tab unloads, a newer localStorage copy marked as
+ * fallback takes precedence on the next read and is promoted back to IndexedDB.
+ */
 export const idbStorage = {
   async getItem(name) {
-    if (pendingWrites.has(name)) return pendingWrites.get(name)
-
+    const skipLocal = ignorePendingOnce
+    ignorePendingOnce = false
+    if (!skipLocal && pendingWrites.has(name)) return pendingWrites.get(name)
     let result = null
     try {
-      result = await Promise.race([
-        readStored(name),
-        new Promise((resolve) => {
-          setTimeout(() => resolve({ timedOut: true }), IDB_READ_TIMEOUT_MS)
-        }),
-      ])
-      if (result && typeof result === 'object' && result.timedOut) {
-        console.warn('[storage] IndexedDB read timed out, using localStorage fallback')
-        result = validStored(legacyGet(name), name)
-      }
+      result = await readStored(name, skipLocal)
     } catch (err) {
       console.warn('[storage] IndexedDB read failed, using localStorage fallback', err)
       result = validStored(legacyGet(name), name)
@@ -283,8 +314,8 @@ export const idbStorage = {
 
   setItem(name, value) {
     pendingWrites.set(name, value)
-    // Never write before the initial read settles, otherwise a slow hydration
-    // could be overwritten by a fresh default state.
+    // Never write before the initial read settles, otherwise the default state
+    // could overwrite the stored library while hydration is still running.
     if (initialReadDone) scheduleFlush()
     return Promise.resolve()
   },

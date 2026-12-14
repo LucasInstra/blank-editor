@@ -28,6 +28,26 @@ describe('rich-text Markdown round trip', () => {
     expect(out).toContain('After')
   })
 
+  it('syncs external content without pushing undo history or emitting updates', () => {
+    const editor = new Editor({
+      extensions: editorExtensions,
+      content: 'hello\n',
+      contentType: 'markdown',
+    })
+    let updates = 0
+    editor.on('update', () => {
+      updates += 1
+    })
+    editor
+      .chain()
+      .setMeta('addToHistory', false)
+      .setContent('hello', { contentType: 'markdown', emitUpdate: false })
+      .run()
+    expect(editor.can().undo()).toBe(false)
+    expect(updates).toBe(0)
+    editor.destroy()
+  })
+
   it('keeps task list items and underline marks', () => {
     const out = roundTrip('- [x] done\n\n++under++')
     expect(out).toMatch(/\[[xX]\] done/)

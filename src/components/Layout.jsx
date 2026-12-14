@@ -135,15 +135,15 @@ export default function Layout({ children }) {
   }, [])
 
   const toggleFocusMode = useCallback(() => {
+    setShowMoreMenu(false)
+    setShowShareMenu(false)
+    setShowPageMenu(false)
+    setShowShortcuts(false)
+    setShowHistory(false)
     if (isFocusMode) {
       setIsFocusMode(false)
       showToast('Focus mode off')
     } else {
-      setShowMoreMenu(false)
-      setShowShareMenu(false)
-      setShowPageMenu(false)
-      setShowShortcuts(false)
-      setShowHistory(false)
       setIsFocusMode(true)
       showToast('Focus mode on · Esc to exit')
     }
@@ -191,14 +191,37 @@ export default function Layout({ children }) {
     setShowMoreMenu(false)
     setShowShareMenu(false)
     setShowHistory(false)
+    if (isFocusMode) {
+      setIsFocusMode(false)
+      setShowShortcuts(true)
+      return
+    }
     setShowShortcuts((v) => !v)
-  }, [])
+  }, [isFocusMode])
+
+  const openShareMenu = useCallback(() => {
+    const state = useStore.getState()
+    if (state.previewMarkdown || state.previewSnapshot) state.exitPreview()
+    if (isFocusMode) setIsFocusMode(false)
+    setShowMoreMenu(false)
+    setShowPageMenu(false)
+    setShowShareMenu(true)
+  }, [isFocusMode])
 
   const toggleShareMenu = useCallback(() => {
+    const state = useStore.getState()
+    if (isFocusMode || state.previewMarkdown || state.previewSnapshot) {
+      if (state.previewMarkdown || state.previewSnapshot) state.exitPreview()
+      if (isFocusMode) setIsFocusMode(false)
+      setShowMoreMenu(false)
+      setShowPageMenu(false)
+      setShowShareMenu(true)
+      return
+    }
     setShowMoreMenu(false)
     setShowPageMenu(false)
     setShowShareMenu((v) => !v)
-  }, [])
+  }, [isFocusMode])
 
   const requestDelete = useCallback((pageId) => {
     const page = useStore.getState().pages.find((p) => p.id === pageId)
@@ -375,7 +398,7 @@ export default function Layout({ children }) {
           togglePreviewMarkdown()
           break
         case 'share':
-          setShowShareMenu(true)
+          openShareMenu()
           break
         case 'sidebar-toggle':
           toggleSidebar()
@@ -407,9 +430,15 @@ export default function Layout({ children }) {
         case 'search':
           setShowSearch(true)
           break
-        case 'settings':
+        case 'settings': {
+          const live = useStore.getState()
+          if (live.previewMarkdown || live.previewSnapshot) live.exitPreview()
+          if (isFocusMode) setIsFocusMode(false)
+          setShowShareMenu(false)
+          setShowPageMenu(false)
           setShowMoreMenu(true)
           break
+        }
         case 'shortcuts':
           setShowShortcuts((v) => !v)
           break
@@ -422,7 +451,9 @@ export default function Layout({ children }) {
     },
     [
       addPage,
+      isFocusMode,
       openHistory,
+      openShareMenu,
       requestDelete,
       toggleFocusMode,
       toggleFullScreen,
@@ -464,7 +495,10 @@ export default function Layout({ children }) {
 
       if (shift && code === 'Comma') {
         e.preventDefault()
+        if (state.previewMarkdown || state.previewSnapshot) state.exitPreview()
         if (isFocusMode) setIsFocusMode(false)
+        setShowShareMenu(false)
+        setShowPageMenu(false)
         setShowMoreMenu((v) => !v)
         return
       }
@@ -1010,7 +1044,7 @@ export default function Layout({ children }) {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-20 left-1/2 z-[120] -translate-x-1/2 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-700 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+          className="fixed bottom-20 left-1/2 z-[120] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full border border-zinc-200 bg-white px-4 py-2 text-center text-sm break-words text-zinc-700 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
         >
           {toast}
         </div>

@@ -12,24 +12,31 @@ import {
 } from '../../lib/imageCompress'
 import { LARGE_EDIT_CHARS, SNAPSHOT_IDLE_MS } from '../../lib/pageHistory'
 import { getPlainTextStats } from '../../lib/wordStats'
+import { registerEscape } from '../../lib/escapeStack'
 
-export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
+export default function MarkdownEditor({ pageId, content }) {
+  const spellcheck = useStore((s) => s.spellcheck)
   const updatePage = useStore((s) => s.updatePage)
   const savePageSnapshot = useStore((s) => s.savePageSnapshot)
   const undoModeSwitch = useStore((s) => s.undoModeSwitch)
   const redoModeSwitch = useStore((s) => s.redoModeSwitch)
   const hideSidebarIfFullWidth = useStore((s) => s.hideSidebarIfFullWidth)
-  const spellcheck = useStore((s) => s.spellcheck)
   const setSelectedWordCount = useStore((s) => s.setSelectedWordCount)
   const setSelectedCharacterCount = useStore((s) => s.setSelectedCharacterCount)
   const textareaRef = useRef(null)
   const idleTimerRef = useRef(null)
   const lastContentRef = useRef(content || '')
   const tabEscapeRef = useRef(false)
+  const escapeUnregisterRef = useRef(null)
+
+  const livePage = () => useStore.getState().pages.find((p) => p.id === pageId)
+  const liveContent = () => livePage()?.content || ''
 
   const persist = (newContent, { snapshotLabel } = {}) => {
+    const page = livePage()
+    if (!page) return
     const updates = { content: newContent }
-    if (!isCustomTitle) {
+    if (!page.isCustomTitle) {
       updates.title = titleFromMarkdown(newContent)
     }
     updatePage(pageId, updates)
@@ -52,22 +59,39 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
 
   const insertAtCursor = (snippet, snapshotLabel) => {
     const el = textareaRef.current
-    const start = el?.selectionStart ?? content.length
-    const end = el?.selectionEnd ?? content.length
-    const before = content.slice(0, start)
-    const after = content.slice(end)
+    const page = livePage()
+    if (!el || !page) return
+    const current = page.content || ''
+    const start = Math.min(el.selectionStart ?? current.length, current.length)
+    const end = Math.min(el.selectionEnd ?? current.length, current.length)
+    const before = current.slice(0, start)
+    const after = current.slice(end)
     const needsLead = before.length > 0 && !/\n\n$/.test(before)
     const needsTrail = after.length > 0 && !/^\n\n/.test(after)
-    const block =
-      (needsLead ? '\n\n' : '') + snippet + (needsTrail ? '\n\n' : '')
+    const block = (needsLead ? '\n\n' : '') + snippet + (needsTrail ? '\n\n' : '')
     const next = before + block + after
     persist(next, { snapshotLabel })
     requestAnimationFrame(() => {
-      if (!el) return
-      const pos = before.length + block.length
-      el.selectionStart = el.selectionEnd = pos
-      el.focus()
+      const node = textareaRef.current
+      if (!node) return
+      const pos = Math.min(before.length + block.length, liveContent().length)
+      node.selectionStart = node.selectionEnd = pos
+      node.focus()
     })
+  }
+
+  const insertImageFiles = async (files) => {
+    const parts = []
+    for (const file of files) {
+      try {
+        const src = await compressImageFileToDataUrl(file)
+        const alt = (file.name || 'image').replace(/\.[^.]+$/, '')
+        parts.push(markdownImageSnippet(src, alt))
+      } catch (err) {
+        console.error('Image insert failed', err)
+      }
+    }
+    if (parts.length) insertAtCursor(parts.join('\n\n'), 'After image')
   }
 
   const handleChange = (e) => {
@@ -96,23 +120,28 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
       return
     }
     if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (tabEscapeRef.current) {
+        tabEscapeRef.current = false
+        return
+      }
       const el = e.currentTarget
+      const current = el.value
       const start = el.selectionStart
       const end = el.selectionEnd
       if (start !== end) {
         // Indent/outdent every line touched by the selection instead of replacing it.
         e.preventDefault()
-        const selStart = content.lastIndexOf('\n', start - 1) + 1
-        const nextBreak = content.indexOf('\n', end)
-        const selEnd = nextBreak === -1 ? content.length : nextBreak
-        const block = content.slice(selStart, selEnd)
+        const selStart = current.lastIndexOf('\n', start - 1) + 1
+        const nextBreak = current.indexOf('\n', end)
+        const selEnd = nextBreak === -1 ? current.length : nextBreak
+        const block = current.slice(selStart, selEnd)
         const lines = block
           .split('\n')
           .map((line) =>
             e.shiftKey ? (line.startsWith('  ') ? line.slice(2) : line) : `  ${line}`
           )
         const nextBlock = lines.join('\n')
-        const next = content.slice(0, selStart) + nextBlock + content.slice(selEnd)
+        const next = current.slice(0, selStart) + nextBlock + current.slice(selEnd)
         persist(next)
         requestAnimationFrame(() => {
           el.selectionStart = selStart
@@ -121,22 +150,18 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
         return
       }
       if (e.shiftKey) {
-        const lineStart = content.lastIndexOf('\n', start - 1) + 1
-        if (content.slice(lineStart, lineStart + 2) !== '  ') return
+        const lineStart = current.lastIndexOf('\n', start - 1) + 1
+        if (current.slice(lineStart, lineStart + 2) !== '  ') return
         e.preventDefault()
-        const next = content.slice(0, lineStart) + content.slice(lineStart + 2)
+        const next = current.slice(0, lineStart) + current.slice(lineStart + 2)
         persist(next)
         requestAnimationFrame(() => {
           el.selectionStart = el.selectionEnd = Math.max(lineStart, start - 2)
         })
         return
       }
-      if (tabEscapeRef.current) {
-        tabEscapeRef.current = false
-        return
-      }
       e.preventDefault()
-      const next = content.slice(0, start) + '  ' + content.slice(end)
+      const next = current.slice(0, start) + '  ' + current.slice(end)
       persist(next)
       requestAnimationFrame(() => {
         el.selectionStart = el.selectionEnd = start + 2
@@ -158,19 +183,7 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
     const files = imageFilesFromDataTransfer(e.clipboardData)
     if (files.length) {
       e.preventDefault()
-      void (async () => {
-        const parts = []
-        for (const file of files) {
-          try {
-            const src = await compressImageFileToDataUrl(file)
-            const alt = (file.name || 'image').replace(/\.[^.]+$/, '')
-            parts.push(markdownImageSnippet(src, alt))
-          } catch (err) {
-            console.error('Image insert failed', err)
-          }
-        }
-        if (parts.length) insertAtCursor(parts.join('\n\n'), 'After image')
-      })()
+      void insertImageFiles(files)
       return
     }
 
@@ -180,14 +193,22 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
     if (!md) return
     e.preventDefault()
     const el = e.target
+    const current = el.value ?? liveContent()
     const start = el.selectionStart
     const end = el.selectionEnd
-    const next = content.slice(0, start) + md + content.slice(end)
+    const next = current.slice(0, start) + md + current.slice(end)
     persist(next, md.length >= LARGE_EDIT_CHARS ? { snapshotLabel: 'After paste' } : undefined)
     requestAnimationFrame(() => {
       const pos = start + md.length
       el.selectionStart = el.selectionEnd = pos
     })
+  }
+
+  const handleDrop = (e) => {
+    const files = imageFilesFromDataTransfer(e.dataTransfer)
+    if (!files.length) return
+    e.preventDefault()
+    void insertImageFiles(files)
   }
 
   useEffect(() => {
@@ -207,6 +228,8 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
 
   useEffect(() => {
     return () => {
+      escapeUnregisterRef.current?.()
+      escapeUnregisterRef.current = null
       if (idleTimerRef.current) {
         // Flush a pending auto snapshot when switching pages or leaving the editor.
         clearTimeout(idleTimerRef.current)
@@ -227,13 +250,23 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
       title="Tab indents; press Esc then Tab to move focus"
       onChange={handleChange}
       onPaste={handlePaste}
+      onDrop={handleDrop}
       onKeyDown={handleKeyDown}
       onSelect={(e) => reportSelection(e.currentTarget)}
       onBlur={() => {
+        escapeUnregisterRef.current?.()
+        escapeUnregisterRef.current = null
+        tabEscapeRef.current = false
         setSelectedWordCount(0)
         setSelectedCharacterCount(0)
       }}
-      onFocus={hideSidebarIfFullWidth}
+      onFocus={() => {
+        escapeUnregisterRef.current?.()
+        escapeUnregisterRef.current = registerEscape(() => {
+          tabEscapeRef.current = true
+        })
+        hideSidebarIfFullWidth()
+      }}
       placeholder="Start writing..."
       spellCheck={spellcheck}
       className="editor-source min-h-[60vh] w-full resize-none border-none bg-transparent p-0 text-zinc-800 caret-blue-500 placeholder:text-zinc-300 focus:outline-none focus:ring-0 dark:text-zinc-200 dark:placeholder:text-zinc-600"

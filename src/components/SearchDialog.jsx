@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { FileText, Search } from 'lucide-react'
 import clsx from 'clsx'
 import { useStore } from '../store/useStore'
 import { pageSearchGroups } from '../lib/searchPages'
-import { registerEscape } from '../lib/escapeStack'
+import { useModalFocus } from '../lib/useModalFocus'
 
 function HighlightedSnippet({ snippet }) {
   if (!snippet) return null
@@ -44,24 +44,17 @@ function SearchDialogContent({ onClose }) {
   const rows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
   const hasQuery = query.trim().length > 0
 
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => inputRef.current?.focus())
-    return () => cancelAnimationFrame(frame)
-  }, [])
-
-  // First Escape clears the query, the next one closes the dialog.
-  useEffect(
-    () =>
-      registerEscape(() => {
-        if (query.length > 0) {
-          setQuery('')
-          setSelectedIndex(0)
-        } else {
-          onClose()
-        }
-      }),
-    [query, onClose]
-  )
+  // Focus is trapped inside; first Escape clears the query, the next closes.
+  const dialogRef = useModalFocus(onClose, {
+    onEscape: () => {
+      if (query.length > 0) {
+        setQuery('')
+        setSelectedIndex(0)
+      } else {
+        onClose()
+      }
+    },
+  })
 
   const choose = (row) => {
     if (!row) return
@@ -99,7 +92,11 @@ function SearchDialogContent({ onClose }) {
         className="absolute inset-0 bg-zinc-950/30 backdrop-blur-[1px]"
         onClick={onClose}
       />
-      <div className="relative w-full max-w-[36rem] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative w-full max-w-[36rem] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
+      >
         <div className="flex items-center gap-3 border-b border-zinc-100 px-4 dark:border-zinc-800">
           <Search size={16} className="shrink-0 text-zinc-400" />
           <input

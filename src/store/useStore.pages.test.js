@@ -158,6 +158,61 @@ describe('page actions', () => {
     expect(useStore.getState().pageSnapshots.a[0].label).toBe('Saved version')
   })
 
+  it('merges pages per id on cross-tab rehydrate and keeps local-only pages', () => {
+    const options = useStore.persist.getOptions()
+    const current = {
+      ...useStore.getState(),
+      activePageId: 'a',
+      pages: [
+        page('a', { content: 'local newer', updatedAt: 50 }),
+        page('local-only', { content: 'only here', updatedAt: 10 }),
+      ],
+    }
+    const merged = options.merge(
+      {
+        pages: [
+          page('a', { content: 'remote older', updatedAt: 20 }),
+          page('remote-only', { content: 'from other tab', updatedAt: 30 }),
+        ],
+        activePageId: 'remote-only',
+      },
+      current
+    )
+    const byId = Object.fromEntries(merged.pages.map((p) => [p.id, p]))
+    expect(byId.a.content).toBe('local newer')
+    expect(byId['local-only'].content).toBe('only here')
+    expect(byId['remote-only'].content).toBe('from other tab')
+    expect(merged.activePageId).toBe('a')
+  })
+
+  it('drops malformed snapshots and falls back from an invalid active page', () => {
+    const normalized = normalizePersisted({
+      pages: [page('a'), page('b')],
+      activePageId: 'missing',
+      pageSnapshots: {
+        a: [
+          { id: 'ok', content: 'x', createdAt: 1, source: 'manual', label: 'Saved' },
+          { id: 42, content: 7 },
+          'nope',
+        ],
+        b: 'not-an-array',
+      },
+    })
+    expect(normalized.activePageId).toBe('a')
+    expect(normalized.pageSnapshots.a).toHaveLength(1)
+    expect(normalized.pageSnapshots.a[0].id).toBe('ok')
+    expect(normalized.pageSnapshots.b).toBeUndefined()
+  })
+
+  it('fixes a stale activePageId on initStore', () => {
+    useStore.setState({
+      pages: [page('a'), page('b')],
+      activePageId: 'gone',
+    })
+    useStore.getState().initStore()
+    expect(useStore.getState().activePageId).toBe('a')
+  })
+
   it('adds pages with timestamps and goal defaults', () => {
     const id = useStore.getState().addPage()
     const created = useStore.getState().pages.find((p) => p.id === id)

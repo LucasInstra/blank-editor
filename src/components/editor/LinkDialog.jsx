@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { registerEscape } from '../../lib/escapeStack'
+import { useModalFocus } from '../../lib/useModalFocus'
 
 function normalizeUrl(raw) {
   const trimmed = (raw || '').trim()
   if (!trimmed) return ''
+  if (trimmed.startsWith('//')) return `https:${trimmed}`
   if (/^(https?:|mailto:|tel:|#|\/)/i.test(trimmed)) return trimmed
   return `https://${trimmed}`
 }
@@ -31,6 +32,7 @@ export default function LinkDialog({ editor, onClose }) {
   const existing = initial.existing
   const textRef = useRef(null)
   const urlRef = useRef(null)
+  const dialogRef = useModalFocus(onClose)
 
   const collapsedExisting = existing && initial.from === initial.to
 
@@ -41,8 +43,6 @@ export default function LinkDialog({ editor, onClose }) {
     })
     return () => cancelAnimationFrame(frame)
   }, [initial.selected, collapsedExisting])
-
-  useEffect(() => registerEscape(onClose), [onClose])
 
   const apply = (e) => {
     e?.preventDefault()
@@ -115,8 +115,10 @@ export default function LinkDialog({ editor, onClose }) {
         onClick={onClose}
       />
       <form
+        ref={dialogRef}
+        tabIndex={-1}
         onSubmit={apply}
-        className="relative w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-zinc-800 dark:bg-zinc-900"
+        className="relative w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
       >
         <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">
           {existing ? 'Edit link' : 'Insert link'}
