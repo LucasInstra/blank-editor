@@ -694,6 +694,26 @@ export default function Layout({ children }) {
 
   return (
     <div className="flex min-h-screen bg-[#fbfaf8] font-sans text-zinc-900 antialiased dark:bg-zinc-900 dark:text-zinc-100">
+      {!isFocusMode && !isPreviewing && (
+        <button
+          type="button"
+          data-testid="sidebar-toggle"
+          aria-label={isSidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+          title={`${isSidebarOpen ? 'Close sidebar' : 'Open sidebar'} (${shortcutLabel({
+            mac: ['⌘', 'S'],
+            pc: ['Ctrl', 'S'],
+          })})`}
+          onClick={toggleSidebar}
+          className={clsx(
+            'fixed left-2.5 top-1.5 z-[55] md:top-[6px]',
+            headerButton,
+            chromeHidden && 'pointer-events-none opacity-0'
+          )}
+        >
+          <PanelLeft size={18} strokeWidth={1.75} />
+        </button>
+      )}
+
       {!isFocusMode && isSidebarOpen && (
         <Sidebar
           onExportPage={handleExportFormat}
@@ -735,22 +755,8 @@ export default function Layout({ children }) {
               </button>
             ) : (
               <>
-                <button
-                  type="button"
-                  data-testid="sidebar-toggle"
-                  aria-label={isSidebarOpen ? 'Close sidebar' : 'Open sidebar'}
-                  title={`${isSidebarOpen ? 'Close sidebar' : 'Open sidebar'} (${shortcutLabel({
-                    mac: ['⌘', 'S'],
-                    pc: ['Ctrl', 'S'],
-                  })})`}
-                  onClick={toggleSidebar}
-                  className={headerButton}
-                >
-                  <PanelLeft size={18} strokeWidth={1.75} />
-                </button>
-
                 {activePage && isSidebarOpen && (
-                  <div className="relative min-w-0">
+                  <div className="relative hidden min-w-0 md:block">
                     <button
                       type="button"
                       aria-label="Page actions"

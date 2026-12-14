@@ -1,16 +1,12 @@
 import {
-  Bold,
   Code,
   Heading1,
   Heading2,
   Heading3,
-  Italic,
-  Link,
+  Link2,
   List,
   ListOrdered,
-  Quote,
-  Strikethrough,
-  Underline,
+  TextQuote,
 } from 'lucide-react'
 import { useEditorState } from '@tiptap/react'
 import clsx from 'clsx'
@@ -26,7 +22,7 @@ function ToolButton({ onClick, active, title, children, testId }) {
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       className={clsx(
-        'flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:hover:text-zinc-50',
+        'flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-sm text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 md:px-2.5',
         active && 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
       )}
     >
@@ -35,8 +31,17 @@ function ToolButton({ onClick, active, title, children, testId }) {
   )
 }
 
+function Group({ children }) {
+  return <div className="flex items-center gap-0.5">{children}</div>
+}
+
 function Divider() {
-  return <div className="mx-1.5 h-5 w-px shrink-0 self-center bg-zinc-200 dark:bg-zinc-800" aria-hidden />
+  return (
+    <div
+      className="mx-1 h-5 w-px shrink-0 bg-zinc-200 md:mx-1.5 dark:bg-zinc-600"
+      aria-hidden
+    />
+  )
 }
 
 export default function FixedToolbar({ editor }) {
@@ -89,110 +94,116 @@ export default function FixedToolbar({ editor }) {
       role="toolbar"
       aria-label="Formatting"
       style={{ left: 'calc(50% + var(--editor-shift, 0px))' }}
-      className="fixed bottom-3 left-1/2 z-40 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-nowrap items-center gap-1 overflow-x-auto rounded-lg border border-zinc-200 bg-white px-3 py-2 shadow-[0_8px_30px_rgba(0,0,0,0.10)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-[0_8px_30px_rgba(0,0,0,0.35)]"
+      className="fixed bottom-4 left-1/2 z-40 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-nowrap items-center gap-0.5 overflow-x-auto rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-black shadow-[0_4px_20px_rgba(0,0,0,0.08)] md:gap-1 md:px-3 md:py-2 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:shadow-[0_4px_20px_rgba(0,0,0,0.35)]"
     >
-      <ToolButton
-        testId="format-bold"
-        title={tip('Bold', '⌘B', 'Ctrl+B')}
-        active={state?.bold}
-        onClick={() => editor.chain().focus().toggleBold().run()}
-      >
-        <Bold size={17} strokeWidth={2.25} />
-      </ToolButton>
-      <ToolButton
-        testId="format-italic"
-        title={tip('Italic', '⌘I', 'Ctrl+I')}
-        active={state?.italic}
-        onClick={() => editor.chain().focus().toggleItalic().run()}
-      >
-        <Italic size={17} strokeWidth={2.25} />
-      </ToolButton>
-      <ToolButton
-        testId="format-underline"
-        title={tip('Underline', '⌘U', 'Ctrl+U')}
-        active={state?.underline}
-        onClick={() => editor.chain().focus().toggleUnderline().run()}
-      >
-        <Underline size={17} strokeWidth={2.25} />
-      </ToolButton>
-      <ToolButton
-        testId="format-strike"
-        title={tip('Strikethrough', '⌘⇧X', 'Ctrl+Shift+X')}
-        active={state?.strike}
-        onClick={() => editor.chain().focus().toggleStrike().run()}
-      >
-        <Strikethrough size={17} strokeWidth={2.25} />
-      </ToolButton>
-      <ToolButton
-        testId="format-code"
-        title={tip('Inline code', '⌘E', 'Ctrl+E')}
-        active={state?.code}
-        onClick={() => editor.chain().focus().toggleCode().run()}
-      >
-        <Code size={17} strokeWidth={2.25} />
-      </ToolButton>
-      <ToolButton
-        testId="format-link"
-        title={tip('Link', '⌘⇧U', 'Ctrl+Shift+U')}
-        active={state?.link}
-        onClick={openLinkDialog}
-      >
-        <Link size={17} strokeWidth={2.1} />
-      </ToolButton>
+      <Group>
+        <ToolButton
+          testId="format-bold"
+          title={tip('Bold', '⌘B', 'Ctrl+B')}
+          active={state?.bold}
+          onClick={() => editor.chain().focus().toggleBold().run()}
+        >
+          <strong className="font-bold">B</strong>
+        </ToolButton>
+        <ToolButton
+          testId="format-italic"
+          title={tip('Italic', '⌘I', 'Ctrl+I')}
+          active={state?.italic}
+          onClick={() => editor.chain().focus().toggleItalic().run()}
+        >
+          <em className="italic">I</em>
+        </ToolButton>
+        <ToolButton
+          testId="format-underline"
+          title={tip('Underline', '⌘U', 'Ctrl+U')}
+          active={state?.underline}
+          onClick={() => editor.chain().focus().toggleUnderline().run()}
+        >
+          <u>U</u>
+        </ToolButton>
+        <ToolButton
+          testId="format-strike"
+          title={tip('Strikethrough', '⌘⇧X', 'Ctrl+Shift+X')}
+          active={state?.strike}
+          onClick={() => editor.chain().focus().toggleStrike().run()}
+        >
+          <s>S</s>
+        </ToolButton>
+        <ToolButton
+          testId="format-code"
+          title={tip('Code', '⌘E', 'Ctrl+E')}
+          active={state?.code}
+          onClick={() => editor.chain().focus().toggleCode().run()}
+        >
+          <Code size={16} />
+        </ToolButton>
+        <ToolButton
+          testId="format-link"
+          title={tip('Link', '⌘⇧U', 'Ctrl+Shift+U')}
+          active={state?.link}
+          onClick={openLinkDialog}
+        >
+          <Link2 size={16} />
+        </ToolButton>
+      </Group>
 
       <Divider />
 
-      <ToolButton
-        testId="format-heading"
-        title={tip('Heading 1', '⌘⌥1', 'Ctrl+Alt+1')}
-        active={state?.h1}
-        onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-      >
-        <Heading1 size={17} strokeWidth={2.1} />
-      </ToolButton>
-      <ToolButton
-        testId="format-heading-2"
-        title={tip('Heading 2', '⌘⌥2', 'Ctrl+Alt+2')}
-        active={state?.h2}
-        onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-      >
-        <Heading2 size={17} strokeWidth={2.1} />
-      </ToolButton>
-      <ToolButton
-        testId="format-heading-3"
-        title={tip('Heading 3', '⌘⌥3', 'Ctrl+Alt+3')}
-        active={state?.h3}
-        onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-      >
-        <Heading3 size={17} strokeWidth={2.1} />
-      </ToolButton>
+      <Group>
+        <ToolButton
+          testId="format-heading"
+          title={tip('Heading 1', '⌘⌥1', 'Ctrl+Alt+1')}
+          active={state?.h1}
+          onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+        >
+          <Heading1 size={16} />
+        </ToolButton>
+        <ToolButton
+          testId="format-heading-2"
+          title={tip('Heading 2', '⌘⌥2', 'Ctrl+Alt+2')}
+          active={state?.h2}
+          onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+        >
+          <Heading2 size={16} />
+        </ToolButton>
+        <ToolButton
+          testId="format-heading-3"
+          title={tip('Heading 3', '⌘⌥3', 'Ctrl+Alt+3')}
+          active={state?.h3}
+          onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
+        >
+          <Heading3 size={16} />
+        </ToolButton>
+      </Group>
 
       <Divider />
 
-      <ToolButton
-        testId="format-ordered-list"
-        title={tip('Numbered list', '⌘⇧7', 'Ctrl+Shift+7')}
-        active={state?.orderedList}
-        onClick={() => editor.chain().focus().toggleOrderedList().run()}
-      >
-        <ListOrdered size={17} strokeWidth={2.1} />
-      </ToolButton>
-      <ToolButton
-        testId="format-bullet-list"
-        title={tip('Bulleted list', '⌘⇧8', 'Ctrl+Shift+8')}
-        active={state?.bulletList}
-        onClick={() => editor.chain().focus().toggleBulletList().run()}
-      >
-        <List size={17} strokeWidth={2.1} />
-      </ToolButton>
-      <ToolButton
-        testId="format-blockquote"
-        title={tip('Quote', '⌘⇧9', 'Ctrl+Shift+9')}
-        active={state?.blockquote}
-        onClick={() => editor.chain().focus().toggleBlockquote().run()}
-      >
-        <Quote size={17} strokeWidth={2.1} />
-      </ToolButton>
+      <Group>
+        <ToolButton
+          testId="format-ordered-list"
+          title={tip('Numbered list', '⌘⇧7', 'Ctrl+Shift+7')}
+          active={state?.orderedList}
+          onClick={() => editor.chain().focus().toggleOrderedList().run()}
+        >
+          <ListOrdered size={16} />
+        </ToolButton>
+        <ToolButton
+          testId="format-bullet-list"
+          title={tip('Bulleted list', '⌘⇧8', 'Ctrl+Shift+8')}
+          active={state?.bulletList}
+          onClick={() => editor.chain().focus().toggleBulletList().run()}
+        >
+          <List size={16} />
+        </ToolButton>
+        <ToolButton
+          testId="format-blockquote"
+          title={tip('Quote', '⌘⇧9', 'Ctrl+Shift+9')}
+          active={state?.blockquote}
+          onClick={() => editor.chain().focus().toggleBlockquote().run()}
+        >
+          <TextQuote size={16} />
+        </ToolButton>
+      </Group>
     </div>
   )
 }
