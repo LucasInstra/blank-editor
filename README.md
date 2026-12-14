@@ -46,15 +46,20 @@ A minimalist, distraction-free writing app for the browser. No accounts, no serv
 
 ## Tech stack
 
-- React 19 + Vite 7
+- React 19 + Vite 7 (lazy-loaded editor route and on-demand export chunks)
 - Tailwind CSS v4
-- Zustand with persist middleware
+- Zustand with persist middleware, validated by Zod schemas on rehydrate
+- IndexedDB via `idb` for pages, snapshots and preferences, with debounced writes, legacy `localStorage` migration and fallback; `BroadcastChannel` keeps open tabs in sync
 - TipTap 3 (rich-text editing and Markdown serialization)
+- marked + DOMPurify for sanitized Markdown previews and HTML exports
 - Turndown + GFM plugin for pasted HTML
 - html-to-image + jsPDF for image and PDF exports, JSZip for full-library export
 - canvas-confetti for goal celebrations
 - Lucide icons
 - Vitest for unit tests
+
+See [`docs/stack-comparison.md`](docs/stack-comparison.md) for the stack decisions
+taken from the blank.page study.
 
 ## Getting started
 
@@ -85,7 +90,7 @@ npm run lint
 
 ## Data and privacy
 
-Pages, preferences, and version snapshots are stored only in the browser's local storage. Nothing is sent to a server.
+Pages, preferences, and version snapshots are stored only in the browser (IndexedDB `blank-editor`, with `localStorage` as fallback). Existing `localStorage` data migrates automatically on first load. Nothing is sent to a server.
 
 ## License
 
