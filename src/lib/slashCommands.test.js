@@ -34,14 +34,15 @@ describe('filterSlashCommands', () => {
 
   it('matches labels, keywords and multiple terms', () => {
     expect(filterSlashCommands('h1').map((c) => c.id)).toEqual(['heading1'])
-    expect(filterSlashCommands('todo').map((c) => c.id)).toEqual(['taskList'])
+    expect(filterSlashCommands('quote').map((c) => c.id)).toEqual(['blockquote'])
     expect(filterSlashCommands('heading').map((c) => c.id)).toEqual([
       'heading1',
       'heading2',
       'heading3',
     ])
     expect(filterSlashCommands('list bullet').map((c) => c.id)).toEqual(['bulletList'])
-    expect(filterSlashCommands('  TABLE ').map((c) => c.id)).toEqual(['table'])
+    expect(filterSlashCommands('  divider ').map((c) => c.id)).toEqual(['horizontalRule'])
+    expect(filterSlashCommands('table')).toEqual([])
   })
 
   it('returns an empty list when nothing matches', () => {

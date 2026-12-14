@@ -1,22 +1,13 @@
-import {
-  ArrowUp,
-  Check,
-  Copy,
-  Moon,
-  PanelLeft,
-  Search as SearchIcon,
-  Settings,
-  Sun,
-} from 'lucide-react'
+import { MoreHorizontal, PanelLeft, Share } from 'lucide-react'
 import Sidebar from './Sidebar'
-import ExportDialog from './ExportDialog'
 import MoreMenu from './MoreMenu'
 import ShortcutsPanel from './ShortcutsPanel'
 import HistoryPanel from './HistoryPanel'
 import SearchDialog from './SearchDialog'
-import WelcomeCard from './WelcomeCard'
 import Counter from './Counter'
 import PageMenu from './PageMenu'
+import AccountModal from './AccountModal'
+import ProfileModal from './ProfileModal'
 import { ConfirmDialog, PromptDialog } from './ConfirmDialog'
 import { useStore } from '../store/useStore'
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react'
@@ -33,8 +24,6 @@ import {
   titleFromFilename,
   sanitizeFilename,
 } from '../lib/fileTransfer'
-
-const WELCOME_KEY = 'blank-editor-welcome-seen'
 
 function subscribeSystemTheme(callback) {
   const mq = window.matchMedia('(prefers-color-scheme: dark)')
@@ -53,7 +42,16 @@ function isEditableTarget(target) {
 }
 
 const headerButton =
-  'flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100'
+  'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 dark:text-zinc-300 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-50'
+
+const headerTextButton =
+  'flex h-8 shrink-0 items-center gap-2 rounded-lg px-2 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-50'
+
+const popoverMenu =
+  'absolute right-0 top-full z-50 mt-2 w-56 rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900'
+
+const popoverRow =
+  'flex w-full items-center rounded-md px-3 py-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800/60'
 
 export default function Layout({ children }) {
   const isSidebarOpen = useStore((s) => s.isSidebarOpen)
@@ -67,12 +65,11 @@ export default function Layout({ children }) {
   const textSize = useStore((s) => s.textSize)
   const spellcheck = useStore((s) => s.spellcheck)
   const showFixedToolbar = useStore((s) => s.showFixedToolbar)
-  const toggleFixedToolbar = useStore((s) => s.toggleFixedToolbar)
   const editorMode = useStore((s) => s.editorMode)
-  const toggleEditorMode = useStore((s) => s.toggleEditorMode)
   const pageSnapshots = useStore((s) => s.pageSnapshots)
   const addPage = useStore((s) => s.addPage)
   const deletePage = useStore((s) => s.deletePage)
+  const deleteAllPages = useStore((s) => s.deleteAllPages)
   const renamePage = useStore((s) => s.renamePage)
   const pinPage = useStore((s) => s.pinPage)
   const unpinPage = useStore((s) => s.unpinPage)
@@ -82,33 +79,21 @@ export default function Layout({ children }) {
   const previewSnapshot = useStore((s) => s.previewSnapshot)
   const setPreviewSnapshot = useStore((s) => s.setPreviewSnapshot)
   const exitPreview = useStore((s) => s.exitPreview)
-  const toggleCounter = useStore((s) => s.toggleCounter)
 
-  const [copied, setCopied] = useState(false)
   const [showMoreMenu, setShowMoreMenu] = useState(false)
+  const [showShareMenu, setShowShareMenu] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
   const [showPageMenu, setShowPageMenu] = useState(false)
-  const [isFullScreen, setIsFullScreen] = useState(false)
+  const [showAccountModal, setShowAccountModal] = useState(false)
+  const [showProfileModal, setShowProfileModal] = useState(false)
   const [isFocusMode, setIsFocusMode] = useState(false)
-  const [showExportDialog, setShowExportDialog] = useState(false)
-  const [exportBusyId, setExportBusyId] = useState(null)
   const [toast, setToast] = useState(null)
-  const [showGoTop, setShowGoTop] = useState(false)
   const [chromeHidden, setChromeHidden] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [renameTarget, setRenameTarget] = useState(null)
-  const [showWelcome, setShowWelcome] = useState(() => {
-    try {
-      return window.localStorage.getItem(WELCOME_KEY) !== 'true'
-    } catch {
-      return false
-    }
-  })
-  const importInputRef = useRef(null)
   const toastTimerRef = useRef(null)
-  const copyTimerRef = useRef(null)
   const prefersDark = useSyncExternalStore(
     subscribeSystemTheme,
     getSystemPrefersDark,
@@ -126,7 +111,6 @@ export default function Layout({ children }) {
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
     }
   }, [])
 
@@ -140,42 +124,6 @@ export default function Layout({ children }) {
     setTheme(next)
     showToast(`Theme: ${optionLabel(THEME_OPTIONS, next)}`)
   }, [isDark, setTheme, showToast])
-
-  const dismissWelcome = useCallback(() => {
-    try {
-      window.localStorage.setItem(WELCOME_KEY, 'true')
-    } catch {
-      // ignore storage failures
-    }
-    setShowWelcome(false)
-  }, [])
-
-  useEffect(() => {
-    const updateGoTop = () => {
-      const doc = document.documentElement
-      const longPage = doc.scrollHeight > window.innerHeight * 1.4
-      const scrolled = window.scrollY > 360
-      setShowGoTop(longPage && scrolled)
-    }
-    updateGoTop()
-    window.addEventListener('scroll', updateGoTop, { passive: true })
-    window.addEventListener('resize', updateGoTop)
-    const ro = new ResizeObserver(updateGoTop)
-    ro.observe(document.documentElement)
-    return () => {
-      window.removeEventListener('scroll', updateGoTop)
-      window.removeEventListener('resize', updateGoTop)
-      ro.disconnect()
-    }
-  }, [activePageId])
-
-  useEffect(() => {
-    const onFullscreenChange = () => {
-      setIsFullScreen(Boolean(document.fullscreenElement))
-    }
-    document.addEventListener('fullscreenchange', onFullscreenChange)
-    return () => document.removeEventListener('fullscreenchange', onFullscreenChange)
-  }, [])
 
   const toggleFullScreen = useCallback(() => {
     if (!document.fullscreenElement) {
@@ -191,6 +139,7 @@ export default function Layout({ children }) {
       showToast('Focus mode off')
     } else {
       setShowMoreMenu(false)
+      setShowShareMenu(false)
       setShowPageMenu(false)
       setIsFocusMode(true)
       showToast('Focus mode on · Esc to exit')
@@ -214,6 +163,7 @@ export default function Layout({ children }) {
       }
       setPreviewSnapshot(null)
       setShowMoreMenu(false)
+      setShowShareMenu(false)
       setShowShortcuts(false)
       setShowSearch(false)
       setShowHistory(true)
@@ -233,15 +183,22 @@ export default function Layout({ children }) {
 
   const toggleShortcuts = useCallback(() => {
     setShowMoreMenu(false)
+    setShowShareMenu(false)
     setShowHistory(false)
     setShowShortcuts((v) => !v)
+  }, [])
+
+  const toggleShareMenu = useCallback(() => {
+    setShowMoreMenu(false)
+    setShowPageMenu(false)
+    setShowShareMenu((v) => !v)
   }, [])
 
   const requestDelete = useCallback((pageId) => {
     const page = useStore.getState().pages.find((p) => p.id === pageId)
     if (!page) return
     setShowPageMenu(false)
-    setConfirmDelete({ pageId, title: page.title?.trim() || 'Untitled' })
+    setConfirmDelete({ type: 'page', pageId, title: page.title?.trim() || 'Untitled' })
   }, [])
 
   const activePage = pages.find((p) => p.id === activePageId)
@@ -251,13 +208,11 @@ export default function Layout({ children }) {
   const wordCount = getTextStats(pageContent).wordCount
 
   const handleCopy = async () => {
-    if (!activePageId || !activePage) return
+    if (!activePage) return
     try {
       await navigator.clipboard.writeText(pageContent)
-      setCopied(true)
       showToast('Copied to clipboard')
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
-      copyTimerRef.current = setTimeout(() => setCopied(false), 2000)
+      setShowShareMenu(false)
     } catch (err) {
       console.error('Failed to copy!', err)
       showToast('Could not copy')
@@ -313,22 +268,20 @@ export default function Layout({ children }) {
     formatId.toUpperCase()
 
   const handleExportFormat = async (formatId, pageArg) => {
-    const page = pageArg || useStore.getState().pages.find((p) => p.id === useStore.getState().activePageId)
+    const page =
+      pageArg || useStore.getState().pages.find((p) => p.id === useStore.getState().activePageId)
     if (!page) return
-    setExportBusyId(formatId)
     try {
       if (formatId === 'md') exportMarkdown(page)
       else if (formatId === 'html') exportHtml(page, pageWidth)
       else if (formatId === 'txt') exportPlainText(page)
       else if (formatId === 'jpg') await handleExportJPG(page)
       else if (formatId === 'pdf') await handleExportPDF(page)
-      setShowExportDialog(false)
+      setShowShareMenu(false)
       showToast(`Exported as ${formatLabel(formatId)}`)
     } catch (err) {
       console.error(err)
       showToast('Export failed')
-    } finally {
-      setExportBusyId(null)
     }
   }
 
@@ -340,10 +293,6 @@ export default function Layout({ children }) {
       console.error(err)
       showToast('Export failed')
     }
-  }
-
-  const handleImportClick = () => {
-    importInputRef.current?.click()
   }
 
   const importTextFile = useCallback(
@@ -370,12 +319,6 @@ export default function Layout({ children }) {
     },
     [importPage, showToast]
   )
-
-  const handleImportFile = async (e) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (file) await importTextFile(file)
-  }
 
   // Drag a single .md/.txt file anywhere to import it as a page. Any file drop
   // outside the editor is captured so the browser never navigates to the file.
@@ -415,12 +358,6 @@ export default function Layout({ children }) {
     }
   }, [importTextFile, showToast])
 
-  const cyclePageWidth = () => {
-    const widths = ['standard', 'wide', 'full']
-    const nextIndex = (widths.indexOf(pageWidth) + 1) % widths.length
-    useStore.getState().setPageWidth(widths[nextIndex])
-  }
-
   const handleShortcutAction = useCallback(
     (id) => {
       const state = useStore.getState()
@@ -428,11 +365,14 @@ export default function Layout({ children }) {
         case 'new-page':
           addPage()
           break
-        case 'sidebar-toggle':
-          toggleSidebar()
-          break
         case 'preview':
           togglePreviewMarkdown()
+          break
+        case 'share':
+          setShowShareMenu(true)
+          break
+        case 'sidebar-toggle':
+          toggleSidebar()
           break
         case 'save-version':
           handleSaveVersion()
@@ -450,13 +390,16 @@ export default function Layout({ children }) {
           toggleTheme()
           break
         case 'markdown-mode':
-          toggleEditorMode()
+          state.toggleEditorMode()
           break
         case 'counter':
-          toggleCounter()
+          state.toggleCounter()
           break
         case 'formatting-toolbar':
-          toggleFixedToolbar()
+          state.toggleFixedToolbar()
+          break
+        case 'spellcheck':
+          state.toggleSpellcheck()
           break
         case 'search':
           setShowSearch(true)
@@ -467,6 +410,9 @@ export default function Layout({ children }) {
         case 'shortcuts':
           setShowShortcuts(true)
           break
+        case 'delete-pages':
+          if (state.activePageId) requestDelete(state.activePageId)
+          break
         default:
           break
       }
@@ -475,9 +421,7 @@ export default function Layout({ children }) {
       addPage,
       handleSaveVersion,
       openHistory,
-      toggleCounter,
-      toggleEditorMode,
-      toggleFixedToolbar,
+      requestDelete,
       toggleFocusMode,
       toggleFullScreen,
       togglePreviewMarkdown,
@@ -488,14 +432,15 @@ export default function Layout({ children }) {
 
   const anyOverlayOpen =
     showMoreMenu ||
+    showShareMenu ||
     showShortcuts ||
     showHistory ||
     showSearch ||
-    showExportDialog ||
     showPageMenu ||
+    showAccountModal ||
+    showProfileModal ||
     Boolean(confirmDelete) ||
-    Boolean(renameTarget) ||
-    showWelcome
+    Boolean(renameTarget)
 
   // Global keyboard shortcuts + Escape layers
   useEffect(() => {
@@ -507,11 +452,18 @@ export default function Layout({ children }) {
       const code = e.code
 
       if (e.key === 'Escape') {
-        // Dialogs (search, export, confirm, rename) close themselves.
-        if (showSearch || showExportDialog || renameTarget || confirmDelete) return
+        // Dialogs (search, confirm, rename, account, profile) close themselves.
+        if (showSearch || renameTarget || confirmDelete || showAccountModal || showProfileModal) {
+          return
+        }
         if (showMoreMenu) {
           e.preventDefault()
           setShowMoreMenu(false)
+          return
+        }
+        if (showShareMenu) {
+          e.preventDefault()
+          setShowShareMenu(false)
           return
         }
         if (showPageMenu) {
@@ -601,7 +553,7 @@ export default function Layout({ children }) {
         }
         if (key === 's') {
           e.preventDefault()
-          handleSaveVersion()
+          toggleShareMenu()
           return
         }
         return
@@ -611,6 +563,7 @@ export default function Layout({ children }) {
         e.preventDefault()
         setShowMoreMenu(false)
         setShowPageMenu(false)
+        setShowShareMenu(false)
         setShowSearch(true)
         return
       }
@@ -639,21 +592,23 @@ export default function Layout({ children }) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [
     confirmDelete,
-    handleSaveVersion,
     isFocusMode,
     openHistory,
     renameTarget,
-    showExportDialog,
+    showAccountModal,
     showHistory,
     showMoreMenu,
     showPageMenu,
+    showProfileModal,
     showSearch,
+    showShareMenu,
     showShortcuts,
     showToast,
     toggleFocusMode,
     toggleFullScreen,
     togglePreviewMarkdown,
     toggleShortcuts,
+    toggleShareMenu,
     toggleTheme,
   ])
 
@@ -667,15 +622,16 @@ export default function Layout({ children }) {
         state.previewMarkdown ||
         state.previewSnapshot ||
         isFocusMode ||
-        showWelcome ||
         showSearch ||
         showMoreMenu ||
+        showShareMenu ||
         showShortcuts ||
         showHistory ||
         showPageMenu ||
+        showAccountModal ||
+        showProfileModal ||
         confirmDelete ||
-        renameTarget ||
-        showExportDialog
+        renameTarget
       ) {
         return
       }
@@ -701,13 +657,14 @@ export default function Layout({ children }) {
     confirmDelete,
     isFocusMode,
     renameTarget,
-    showExportDialog,
+    showAccountModal,
     showHistory,
     showMoreMenu,
     showPageMenu,
+    showProfileModal,
     showSearch,
+    showShareMenu,
     showShortcuts,
-    showWelcome,
   ])
 
   useEffect(() => {
@@ -732,17 +689,19 @@ export default function Layout({ children }) {
 
   const panelPadding = clsx(
     showHistory && 'xl:pr-[340px]',
-    showShortcuts && 'xl:pr-[320px]'
+    showShortcuts && 'xl:pr-[330px]'
   )
 
   return (
-    <div className="flex min-h-screen bg-[#fbfaf8] font-sans text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100">
+    <div className="flex min-h-screen bg-[#fbfaf8] font-sans text-zinc-900 antialiased dark:bg-zinc-900 dark:text-zinc-100">
       {!isFocusMode && isSidebarOpen && (
         <Sidebar
           onExportPage={handleExportFormat}
           onOpenHistory={openHistory}
           onRequestDelete={requestDelete}
           onOpenSearch={() => setShowSearch(true)}
+          onOpenAccount={() => setShowAccountModal(true)}
+          onExportAll={handleExportAll}
         />
       )}
 
@@ -759,7 +718,7 @@ export default function Layout({ children }) {
             onFocusCapture={() => setChromeHidden(false)}
             {...(chromeHidden && !isPreviewing ? { inert: '' } : {})}
             className={clsx(
-              'sticky top-0 z-40 flex h-12 shrink-0 select-none items-center gap-1 bg-[#fbfaf8]/85 px-2.5 backdrop-blur-sm transition-opacity duration-300 dark:bg-zinc-950/85',
+              'sticky top-0 z-40 flex h-12 shrink-0 select-none items-center gap-1 bg-[#fbfaf8]/85 px-2.5 backdrop-blur-sm transition-opacity duration-300 dark:bg-zinc-900/85',
               chromeHidden && !isPreviewing && 'pointer-events-none opacity-0'
             )}
           >
@@ -787,7 +746,7 @@ export default function Layout({ children }) {
                   onClick={toggleSidebar}
                   className={headerButton}
                 >
-                  <PanelLeft size={17} />
+                  <PanelLeft size={18} strokeWidth={1.75} />
                 </button>
 
                 {activePage && (
@@ -798,7 +757,10 @@ export default function Layout({ children }) {
                       aria-haspopup="menu"
                       aria-expanded={showPageMenu}
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => setShowPageMenu((v) => !v)}
+                      onClick={() => {
+                        setShowShareMenu(false)
+                        setShowPageMenu((v) => !v)
+                      }}
                       className="flex h-7 max-w-[min(220px,40vw)] items-center truncate rounded-md px-1.5 text-[13px] text-zinc-700 transition-colors hover:bg-zinc-200/60 dark:text-zinc-300 dark:hover:bg-zinc-800"
                     >
                       <span className="truncate">{pageTitle}</span>
@@ -839,84 +801,98 @@ export default function Layout({ children }) {
             <div className="flex-1" />
 
             {!isPreviewing && (
-              <div className="flex items-center gap-0.5">
+              <div className="relative flex items-center gap-0.5">
                 <button
                   type="button"
-                  aria-label="Search pages"
-                  title={tip('Search pages', '⌘K', 'Ctrl+K')}
+                  aria-label="Share"
+                  aria-haspopup="menu"
+                  aria-expanded={showShareMenu}
+                  title={`${tip('Share', '⌘⇧S', 'Ctrl+Shift+S')}`}
+                  onClick={toggleShareMenu}
+                  className={headerTextButton}
+                >
+                  <Share size={16} strokeWidth={1.9} />
+                  <span>Share</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Settings"
+                  aria-haspopup="menu"
+                  aria-expanded={showMoreMenu}
+                  title={tip('Settings', '⌘⇧,', 'Ctrl+Shift+,')}
                   onClick={() => {
-                    setShowMoreMenu(false)
+                    setShowShareMenu(false)
                     setShowPageMenu(false)
-                    setShowSearch(true)
+                    setShowMoreMenu((v) => !v)
                   }}
-                  className={headerButton}
-                >
-                  <SearchIcon size={17} />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Toggle theme"
-                  title={`${tip('Toggle theme', '⌘⇧E', 'Ctrl+Shift+E')} · ${optionLabel(THEME_OPTIONS, theme)}`}
-                  onClick={toggleTheme}
-                  className={headerButton}
-                >
-                  {isDark ? <Sun size={17} /> : <Moon size={17} />}
-                </button>
-                <button
-                  type="button"
-                  aria-label="Copy page"
-                  title="Copy page as Markdown"
-                  onClick={handleCopy}
-                  className={headerButton}
-                >
-                  {copied ? (
-                    <Check size={17} className="text-emerald-500" />
-                  ) : (
-                    <Copy size={17} />
+                  className={clsx(
+                    headerButton,
+                    showMoreMenu &&
+                      'bg-zinc-200/70 text-zinc-900 dark:bg-zinc-800/70 dark:text-zinc-50'
                   )}
+                >
+                  <MoreHorizontal size={19} />
                 </button>
-                <div className="relative">
-                  <button
-                    type="button"
-                    aria-label="Settings"
-                    aria-haspopup="menu"
-                    aria-expanded={showMoreMenu}
-                    title={tip('Settings', '⌘⇧,', 'Ctrl+Shift+,')}
-                    onClick={() => setShowMoreMenu((v) => !v)}
-                    className={clsx(
-                      headerButton,
-                      showMoreMenu && 'bg-zinc-200/70 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100'
-                    )}
-                  >
-                    <Settings size={17} />
-                  </button>
-                  {showMoreMenu && (
-                    <>
+
+                {showShareMenu && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Close share menu"
+                      className="fixed inset-0 z-40 cursor-default"
+                      onClick={() => setShowShareMenu(false)}
+                    />
+                    <div role="menu" aria-label="Share" className={popoverMenu}>
+                      <button type="button" role="menuitem" className={popoverRow} onClick={handleCopy}>
+                        Copy as Markdown
+                      </button>
+                      <div className="my-1 h-px bg-zinc-100 dark:bg-zinc-800" aria-hidden />
                       <button
                         type="button"
-                        aria-label="Close settings"
-                        className="fixed inset-0 z-40 cursor-default"
-                        onClick={() => setShowMoreMenu(false)}
-                      />
-                      <MoreMenu
-                        onClose={() => setShowMoreMenu(false)}
-                        onImport={handleImportClick}
-                        onOpenExport={() => setShowExportDialog(true)}
-                        onExportAll={handleExportAll}
-                        onOpenShortcuts={() => {
-                          setShowHistory(false)
-                          setShowShortcuts(true)
-                        }}
-                        onOpenHistory={() => openHistory(activePageId)}
-                        onSaveVersion={handleSaveVersion}
-                        onToggleFocusMode={toggleFocusMode}
-                        onToggleFullScreen={toggleFullScreen}
-                        onCycleWidth={cyclePageWidth}
-                        isFullScreen={isFullScreen}
-                      />
-                    </>
-                  )}
-                </div>
+                        role="menuitem"
+                        className={popoverRow}
+                        onClick={() => activePage && handleExportFormat('md', activePage)}
+                      >
+                        Download Markdown
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={popoverRow}
+                        onClick={() => activePage && handleExportFormat('txt', activePage)}
+                      >
+                        Download Plain text
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={popoverRow}
+                        onClick={() => activePage && handleExportFormat('html', activePage)}
+                      >
+                        Download HTML
+                      </button>
+                    </div>
+                  </>
+                )}
+
+                {showMoreMenu && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Close settings"
+                      className="fixed inset-0 z-40 cursor-default"
+                      onClick={() => setShowMoreMenu(false)}
+                    />
+                    <MoreMenu
+                      onClose={() => setShowMoreMenu(false)}
+                      onOpenShortcuts={() => {
+                        setShowShareMenu(false)
+                        setShowHistory(false)
+                        setShowShortcuts(true)
+                      }}
+                    />
+                  </>
+                )}
               </div>
             )}
           </header>
@@ -929,7 +905,7 @@ export default function Layout({ children }) {
           data-spellcheck={spellcheck ? 'true' : 'false'}
           className={clsx(
             'mx-auto w-full px-6 pb-32 transition-[max-width,padding] duration-300 sm:px-8',
-            isFocusMode ? 'pt-16' : 'pt-8',
+            isFocusMode ? 'pt-16' : 'pt-10',
             showFixedToolbar && !isPreviewing && 'pb-36',
             getWidthClass()
           )}
@@ -937,14 +913,6 @@ export default function Layout({ children }) {
           {children}
         </main>
       </div>
-
-      <input
-        ref={importInputRef}
-        type="file"
-        accept=".md,.txt,.markdown,.text,text/markdown,text/plain"
-        className="hidden"
-        onChange={handleImportFile}
-      />
 
       {showShortcuts && !isFocusMode && (
         <ShortcutsPanel onClose={() => setShowShortcuts(false)} onAction={handleShortcutAction} />
@@ -961,15 +929,6 @@ export default function Layout({ children }) {
         />
       )}
 
-      <ExportDialog
-        open={showExportDialog}
-        pageTitle={pageTitle}
-        onClose={() => !exportBusyId && setShowExportDialog(false)}
-        onExport={(formatId) => handleExportFormat(formatId)}
-        onExportAll={handleExportAll}
-        busyId={exportBusyId}
-      />
-
       <SearchDialog open={showSearch} onClose={() => setShowSearch(false)} />
 
       {activePage && (
@@ -981,18 +940,42 @@ export default function Layout({ children }) {
         />
       )}
 
-      {showWelcome && <WelcomeCard onDismiss={dismissWelcome} />}
+      {showAccountModal && (
+        <AccountModal
+          onClose={() => setShowAccountModal(false)}
+          onEditProfile={() => {
+            setShowAccountModal(false)
+            setShowProfileModal(true)
+          }}
+          onExportPages={handleExportAll}
+          onDeleteAll={() => {
+            setShowAccountModal(false)
+            setConfirmDelete({ type: 'all' })
+          }}
+        />
+      )}
+
+      {showProfileModal && <ProfileModal onClose={() => setShowProfileModal(false)} />}
 
       {confirmDelete && (
         <ConfirmDialog
-          title="Delete page"
-          message={`Are you sure you want to delete "${confirmDelete.title}"? This can't be undone.`}
+          title={confirmDelete.type === 'all' ? 'Delete all pages' : 'Delete page'}
+          message={
+            confirmDelete.type === 'all'
+              ? "Are you sure you want to delete all pages? This can't be undone."
+              : `Are you sure you want to delete "${confirmDelete.title}"? This can't be undone.`
+          }
           confirmLabel="Delete"
           onCancel={() => setConfirmDelete(null)}
           onConfirm={() => {
-            deletePage(confirmDelete.pageId)
+            if (confirmDelete.type === 'all') {
+              deleteAllPages()
+              showToast('All pages deleted')
+            } else {
+              deletePage(confirmDelete.pageId)
+              showToast('Page deleted')
+            }
             setConfirmDelete(null)
-            showToast('Page deleted')
           }}
         />
       )}
@@ -1019,18 +1002,6 @@ export default function Layout({ children }) {
         >
           {toast}
         </div>
-      )}
-
-      {showGoTop && !isFocusMode && (
-        <button
-          type="button"
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          className="fixed bottom-14 right-4 z-30 flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-500 shadow-md transition hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-          title="Go to top"
-          aria-label="Go to top"
-        >
-          <ArrowUp size={17} />
-        </button>
       )}
 
       <span className="sr-only" aria-live="polite">

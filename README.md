@@ -5,20 +5,20 @@ A minimalist, distraction-free writing app for the browser. No accounts, no serv
 ## Features
 
 - **Distraction-free editor** with rich-text and Markdown source modes sharing one document, plus a read-only Markdown preview (`Ctrl+P`)
-- **Pages sidebar** with create, rename, delete, pin/unpin, drag to pin or reorder, optional date grouping (Today, Past week, Past month, Older), arrow-key navigation, and `Delete` to remove the open page
+- **Pages sidebar** with create, rename, delete, pin/unpin, drag to pin or reorder, arrow-key navigation, and `Delete` to remove the open page
 - **Page menu** (title or row "…") with Pin, Rename, History, Download (Markdown, HTML, plain text, JPG, PDF) and Delete
+- **Share menu** in the header with Copy as Markdown and Markdown/plain text/HTML downloads
 - **Automatic titles** derived from the first line (headings keep their text, plain lines keep the first four words)
-- **Page search** with `Ctrl+K` (or `Cmd+K`): recent pages, instant content matches grouped into "This page" / "Other pages", highlighted snippets, and keyboard navigation
-- **Auto-save** to browser local storage, with manual (`Ctrl+Shift+S`) and automatic version snapshots
+- **Page search** with `Ctrl+K` (or `Cmd+K`) or the sidebar search icon: recent pages, instant content matches grouped into "This page" / "Other pages", highlighted snippets, and keyboard navigation
+- **Auto-save** to IndexedDB, with automatic and manual version snapshots
 - **Version history panel** (`Ctrl+Shift+H`): versions grouped by day with word-count changes, on-page preview, restore, and keep
-- **Appearance settings**: System, Light, and Dark themes; Sans, Serif, and Mono typefaces; Small, Regular, and Large text sizes
-- **Formatting toolbar** at the bottom, a selection bubble toolbar, slash commands (`/`) with grouped results and shortcut hints, emoji picker (`:`), Markdown input rules, a link dialog, and paste without formatting
+- **Appearance settings**: System, Light, and Dark themes matching blank.page's zinc palette; Sans, Serif, and Mono typefaces; Small, Regular, and Large text sizes
+- **Formatting toolbar** at the bottom (bold, italic, underline, strikethrough, inline code, link, H1-H3, numbered list, bulleted list, quote), slash commands (`/`), emoji picker (`:`), Markdown input rules, link dialog, and paste without formatting
+- **Local account and profile**: sidebar account menu (Account, Export pages), Account modal (storage, page count, Edit profile, Export pages, Delete all pages) and Profile modal (local avatar and name)
 - **Word counter** with selection count, Words/Characters switch, reading time, and per-page word or character goals with a progress bar and confetti
 - **Focus mode** (`Ctrl+.`) and full screen (`Ctrl+Shift+F`); the header fades while you type and returns when you reach the top edge
-- **Page width control**: Default, Wide, and Full
 - **Import and export**: import or drag-and-drop `.md`/`.txt`, export Markdown, HTML, plain text, JPG, PDF, and export all pages as a Markdown `.zip`
 - **Keyboard shortcuts panel** (`Ctrl+Shift+K`) with clickable actions
-- **First-visit welcome card**
 
 ## Keyboard shortcuts
 
@@ -29,7 +29,7 @@ A minimalist, distraction-free writing app for the browser. No accounts, no serv
 | New page | `Ctrl+Shift+O` or `Ctrl+O` |
 | Toggle sidebar | `Ctrl+S` |
 | Preview | `Ctrl+P` |
-| Save version | `Ctrl+Shift+S` |
+| Share menu | `Ctrl+Shift+S` |
 | Version history | `Ctrl+Shift+H` |
 | Search pages | `Ctrl+K` |
 | Settings | `Ctrl+Shift+,` |

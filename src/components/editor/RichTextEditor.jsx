@@ -8,7 +8,6 @@ import { LARGE_EDIT_CHARS, SNAPSHOT_IDLE_MS } from '../../lib/pageHistory'
 import { filterSlashCommands, getSlashState } from '../../lib/slashCommands'
 import { getEmojiResults, getEmojiTriggerState, pushRecentEmoji } from '../../lib/emoji'
 import FixedToolbar from './FixedToolbar'
-import BubbleToolbar from './BubbleToolbar'
 import SlashMenu from './SlashMenu'
 import EmojiPicker from './EmojiPicker'
 import LinkDialog from './LinkDialog'
@@ -19,7 +18,6 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
   const updatePage = useStore((s) => s.updatePage)
   const savePageSnapshot = useStore((s) => s.savePageSnapshot)
   const showFixedToolbar = useStore((s) => s.showFixedToolbar)
-  const showBubbleToolbar = useStore((s) => s.showBubbleToolbar)
   const hideSidebarIfFullWidth = useStore((s) => s.hideSidebarIfFullWidth)
   const externalContentVersion = useStore((s) => s.externalContentVersion)
   const spellcheck = useStore((s) => s.spellcheck)
@@ -252,20 +250,11 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
         case 'orderedList':
           chain.toggleOrderedList().run()
           break
-        case 'taskList':
-          chain.toggleTaskList().run()
-          break
         case 'blockquote':
           chain.toggleBlockquote().run()
           break
-        case 'codeBlock':
-          chain.toggleCodeBlock().run()
-          break
         case 'horizontalRule':
           chain.setHorizontalRule().run()
-          break
-        case 'table':
-          chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
           break
         default:
           break
@@ -409,7 +398,6 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
   return (
     <div className="relative">
       {showFixedToolbar && <FixedToolbar editor={editor} />}
-      {showBubbleToolbar && <BubbleToolbar editor={editor} />}
       <EditorContent editor={editor} />
       <SlashMenu
         editor={editor}

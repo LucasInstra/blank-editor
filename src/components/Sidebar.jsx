@@ -1,46 +1,38 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import {
-  Check,
-  History as HistoryIcon,
-  MoreHorizontal,
-  Plus,
-  Search,
-  SlidersHorizontal,
-} from 'lucide-react'
+import { MoreHorizontal, Plus, Search } from 'lucide-react'
 import clsx from 'clsx'
 import { useStore } from '../store/useStore'
 import PageMenu from './PageMenu'
-import { shortcutLabel } from '../lib/platform'
-import { groupPagesByDate } from '../lib/pageGroups'
 
-const NEW_PAGE_KEYS = { mac: ['⌘', '⇧', 'O'], pc: ['Ctrl', 'Shift', 'O'] }
+const ACCOUNT_MENU_ROW =
+  'flex w-full items-center rounded-md px-3 py-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800/60'
 
 export default function Sidebar({
   onExportPage,
   onOpenHistory,
   onRequestDelete,
   onOpenSearch,
+  onOpenAccount,
+  onExportAll,
 }) {
-  const {
-    pages,
-    activePageId,
-    addPage,
-    setActivePage,
-    renamePage,
-    pinPage,
-    unpinPage,
-    reorderPages,
-    isSidebarOpen,
-    toggleSidebar,
-    groupPagesBy,
-    setGroupPagesBy,
-  } = useStore()
+  const pages = useStore((s) => s.pages)
+  const activePageId = useStore((s) => s.activePageId)
+  const addPage = useStore((s) => s.addPage)
+  const setActivePage = useStore((s) => s.setActivePage)
+  const renamePage = useStore((s) => s.renamePage)
+  const pinPage = useStore((s) => s.pinPage)
+  const unpinPage = useStore((s) => s.unpinPage)
+  const reorderPages = useStore((s) => s.reorderPages)
+  const isSidebarOpen = useStore((s) => s.isSidebarOpen)
+  const toggleSidebar = useStore((s) => s.toggleSidebar)
+  const profileName = useStore((s) => s.profileName)
+  const profileAvatar = useStore((s) => s.profileAvatar)
 
   const [editingPageId, setEditingPageId] = useState(null)
   const [editTitle, setEditTitle] = useState('')
   const [menu, setMenu] = useState(null)
-  const [displayMenuOpen, setDisplayMenuOpen] = useState(false)
+  const [accountMenu, setAccountMenu] = useState(false)
   const [dragId, setDragId] = useState(null)
   const [dropTarget, setDropTarget] = useState(null)
   const inputRef = useRef(null)
@@ -66,17 +58,17 @@ export default function Sidebar({
 
   // Escape closes sidebar menus before the global ladder (preview, panels, focus).
   useEffect(() => {
-    if (!menu && !displayMenuOpen) return
+    if (!menu && !accountMenu) return
     const onKey = (e) => {
       if (e.key !== 'Escape') return
       e.preventDefault()
       e.stopPropagation()
       if (menu) setMenu(null)
-      else setDisplayMenuOpen(false)
+      else setAccountMenu(false)
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [menu, displayMenuOpen])
+  }, [menu, accountMenu])
 
   const { pinned, unpinned } = useMemo(() => {
     const pin = []
@@ -89,17 +81,14 @@ export default function Sidebar({
     return { pinned: pin, unpinned: rest }
   }, [pages])
 
-  const groupedUnpinned = useMemo(() => {
-    if (groupPagesBy !== 'date') return null
-    return groupPagesByDate(unpinned)
-  }, [unpinned, groupPagesBy])
-
   const visibleIds = useMemo(
     () => [...pinned, ...unpinned].map((p) => p.id),
     [pinned, unpinned]
   )
 
   if (!isSidebarOpen) return null
+
+  const displayName = profileName.trim() || 'Local'
 
   const startEditing = (page) => {
     setEditingPageId(page.id)
@@ -266,30 +255,30 @@ export default function Sidebar({
         onClick={toggleSidebar}
       />
       <aside
-        className="fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col border-r border-zinc-200 bg-[#fbfaf8] text-sm text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50"
+        className="fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col border-r border-zinc-200 bg-[#fbfaf8] text-sm text-zinc-900 dark:border-dashed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50"
         data-testid="sidebar"
       >
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2.5 pb-2 pt-3.5">
           <div className="px-0.5">
             <button
               type="button"
+              data-testid="new-page"
               onClick={() => addPage()}
-              className="group/new flex h-9 w-full items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2 text-left text-sm text-zinc-600 transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800/60"
+              className="group/new flex h-9 w-full items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2 text-left text-sm text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50 dark:hover:bg-zinc-800/60"
             >
               <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-blue-500 text-white">
                 <Plus size={12} strokeWidth={3} />
               </span>
               <span className="min-w-0 flex-1 truncate">New page</span>
-              <span className="hidden text-[11px] text-zinc-400 opacity-0 transition-opacity group-hover/new:opacity-100 md:inline">
-                {shortcutLabel(NEW_PAGE_KEYS)}
-              </span>
             </button>
           </div>
 
           {pages.length === 0 ? (
             <div>
               <div className="px-2 pb-1 text-xs text-zinc-400 dark:text-zinc-500">Pages</div>
-              <p className="px-2 py-1 text-xs text-zinc-400">Your pages will appear here</p>
+              <p className="px-2 py-1 text-xs text-zinc-400 dark:text-zinc-500">
+                Your pages will appear here
+              </p>
             </div>
           ) : (
             <div
@@ -307,8 +296,7 @@ export default function Sidebar({
                   }}
                   onDrop={(e) => {
                     e.preventDefault()
-                    const dragged =
-                      dragId || e.dataTransfer?.getData('text/plain')
+                    const dragged = dragId || e.dataTransfer?.getData('text/plain')
                     const draggedPage = pages.find((p) => p.id === dragged)
                     clearDrag()
                     if (draggedPage && !draggedPage.pinnedAt) pinPage(draggedPage.id)
@@ -316,11 +304,9 @@ export default function Sidebar({
                 >
                   <div className="px-2 pb-1 text-xs text-zinc-400 dark:text-zinc-500">Pinned</div>
                   {pinned.length > 0 ? (
-                    <div className="space-y-px">
-                      {pinned.map((page) => renderRow(page))}
-                    </div>
+                    <div className="space-y-px">{pinned.map((page) => renderRow(page))}</div>
                   ) : (
-                    <div className="mx-1 rounded-lg border border-dashed border-zinc-300 px-2 py-2 text-xs text-zinc-400 dark:border-zinc-700">
+                    <div className="mx-1 rounded-lg border border-dashed border-zinc-300 px-2 py-2 text-xs text-zinc-400 dark:border-zinc-700 dark:text-zinc-500">
                       Drop here to pin
                     </div>
                   )}
@@ -339,99 +325,90 @@ export default function Sidebar({
                   if (draggedPage?.pinnedAt) unpinPage(draggedPage.id)
                 }}
               >
-                <div className="relative flex items-center justify-between px-2 pb-1">
-                  <span className="text-xs text-zinc-400 dark:text-zinc-500">Pages</span>
-                  <button
-                    type="button"
-                    aria-label="Pages display options"
-                    title="Display options"
-                    onClick={() => setDisplayMenuOpen((v) => !v)}
-                    className="rounded p-1 text-zinc-400 hover:bg-zinc-200/60 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-                  >
-                    <SlidersHorizontal size={13} />
-                  </button>
-                  {displayMenuOpen && (
-                    <>
-                      <button
-                        type="button"
-                        aria-label="Close display options"
-                        className="fixed inset-0 z-40 cursor-default"
-                        onClick={() => setDisplayMenuOpen(false)}
-                      />
-                      <div className="absolute right-0 top-6 z-50 w-40 rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900">
-                        <div className="px-2.5 py-1 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-                          Group by
-                        </div>
-                        {[
-                          { id: 'none', label: 'None' },
-                          { id: 'date', label: 'Date' },
-                        ].map((option) => (
-                          <button
-                            key={option.id}
-                            type="button"
-                            onClick={() => {
-                              setGroupPagesBy(option.id)
-                              setDisplayMenuOpen(false)
-                            }}
-                            className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                          >
-                            <span>{option.label}</span>
-                            {groupPagesBy === option.id && <Check size={14} />}
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>
-
+                <div className="px-2 pb-1 text-xs text-zinc-400 dark:text-zinc-500">Pages</div>
                 {unpinned.length === 0 ? (
-                  <p className="h-8 px-2 text-xs leading-8 text-zinc-400">
+                  <p className="h-8 px-2 text-xs leading-8 text-zinc-400 dark:text-zinc-500">
                     {pinned.length > 0 ? 'Drag a pin here to unpin it' : 'Your pages will appear here'}
                   </p>
-                ) : groupedUnpinned ? (
-                  <div className="space-y-3">
-                    {groupedUnpinned.map((group) => (
-                      <div key={group.label}>
-                        <div className="px-2 pb-1 text-xs text-zinc-400 dark:text-zinc-500">
-                          {group.label}
-                        </div>
-                        <div className="space-y-px">
-                          {group.pages.map((page) => renderRow(page))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
                 ) : (
-                  <div className="space-y-px">
-                    {unpinned.map((page) => renderRow(page))}
-                  </div>
+                  <div className="space-y-px">{unpinned.map((page) => renderRow(page))}</div>
                 )}
               </section>
             </div>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 border-t border-zinc-200/70 px-2.5 py-2.5 dark:border-zinc-800">
-          <div className="min-w-0 flex-1 truncate text-xs text-zinc-400 dark:text-zinc-500">
-            {pages.length} {pages.length === 1 ? 'page' : 'pages'} · saved locally
+        <div className="flex items-center gap-1.5 px-2.5 py-3">
+          <div className="relative min-w-0 flex-1">
+            <button
+              type="button"
+              aria-label="Account menu"
+              aria-haspopup="menu"
+              aria-expanded={accountMenu}
+              onClick={() => setAccountMenu((v) => !v)}
+              className="flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-1 text-left text-sm text-zinc-700 transition-colors hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800/60"
+            >
+              {profileAvatar ? (
+                <img
+                  src={profileAvatar}
+                  alt=""
+                  className="h-[22px] w-[22px] shrink-0 rounded-md object-cover"
+                />
+              ) : (
+                <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md bg-zinc-300 text-[11px] font-semibold text-zinc-600 dark:bg-zinc-700 dark:text-zinc-200">
+                  {displayName.slice(0, 1).toUpperCase()}
+                </span>
+              )}
+              <span className="truncate">{displayName}</span>
+            </button>
+            {accountMenu && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Close account menu"
+                  className="fixed inset-0 z-40 cursor-default"
+                  onClick={() => setAccountMenu(false)}
+                />
+                <div
+                  role="menu"
+                  aria-label="Account"
+                  className="absolute bottom-full left-0 z-50 mb-2 w-[220px] rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={ACCOUNT_MENU_ROW}
+                    onClick={() => {
+                      setAccountMenu(false)
+                      onOpenAccount?.()
+                    }}
+                  >
+                    Account
+                  </button>
+                  <div className="my-1 h-px bg-zinc-100 dark:bg-zinc-800" aria-hidden />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={ACCOUNT_MENU_ROW}
+                    onClick={() => {
+                      setAccountMenu(false)
+                      onExportAll?.()
+                    }}
+                  >
+                    Export pages
+                  </button>
+                </div>
+              </>
+            )}
           </div>
           <button
             type="button"
             aria-label="Search"
-            title={`Search (${shortcutLabel({ mac: ['⌘', 'K'], pc: ['Ctrl', 'K'] })})`}
+            title="Search"
             onClick={() => onOpenSearch?.()}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
           >
-            <Search size={16} />
-          </button>
-          <button
-            type="button"
-            aria-label="Version history"
-            title="Version history"
-            onClick={() => onOpenHistory?.(activePageId)}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-          >
-            <HistoryIcon size={16} />
+            <Search size={17} />
           </button>
         </div>
       </aside>

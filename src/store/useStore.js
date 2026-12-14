@@ -97,6 +97,8 @@ export const useStore = create(
       typeface: 'sans',
       textSize: 'regular',
       spellcheck: false,
+      profileName: '',
+      profileAvatar: null,
 
       // Transient viewer state (not persisted)
       previewMarkdown: false,
@@ -115,6 +117,11 @@ export const useStore = create(
       setTypeface: (typeface) => set({ typeface }),
       setTextSize: (textSize) => set({ textSize }),
       toggleSpellcheck: () => set((state) => ({ spellcheck: !state.spellcheck })),
+      setProfile: ({ name, avatar }) =>
+        set((state) => ({
+          profileName: name === undefined ? state.profileName : name,
+          profileAvatar: avatar === undefined ? state.profileAvatar : avatar,
+        })),
       setSelectedWordCount: (count) =>
         set((state) => {
           const next = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0
@@ -231,6 +238,22 @@ export const useStore = create(
               state.previewSnapshot && id === state.activePageId ? null : state.previewSnapshot,
           }
         }),
+
+      deleteAllPages: () => {
+        const newPage = createPage()
+        set({
+          pages: [newPage],
+          activePageId: newPage.id,
+          pageSnapshots: {},
+          modeUndoStack: [],
+          modeRedoStack: [],
+          previewMarkdown: false,
+          previewSnapshot: null,
+          selectedWordCount: 0,
+          selectedCharacterCount: 0,
+        })
+        return newPage.id
+      },
 
       updatePage: (id, updates) =>
         set((state) => ({
@@ -480,6 +503,8 @@ export const useStore = create(
         typeface: state.typeface,
         textSize: state.textSize,
         spellcheck: state.spellcheck,
+        profileName: state.profileName,
+        profileAvatar: state.profileAvatar,
       }),
     }
   )

@@ -1,15 +1,12 @@
 import { createPortal } from 'react-dom'
 import {
-  Code2,
   Heading1,
   Heading2,
   Heading3,
   List,
   ListOrdered,
-  ListTodo,
   Minus,
   Quote,
-  Table,
 } from 'lucide-react'
 import clsx from 'clsx'
 import { GROUP_LABELS } from '../../lib/slashCommands'
@@ -20,11 +17,8 @@ const ICONS = {
   heading3: Heading3,
   bulletList: List,
   orderedList: ListOrdered,
-  taskList: ListTodo,
   blockquote: Quote,
-  codeBlock: Code2,
   horizontalRule: Minus,
-  table: Table,
 }
 
 const MENU_WIDTH = 300

@@ -3,14 +3,7 @@ import { Markdown } from '@tiptap/markdown'
 import Link from '@tiptap/extension-link'
 import Placeholder from '@tiptap/extension-placeholder'
 import Underline from '@tiptap/extension-underline'
-import Highlight from '@tiptap/extension-highlight'
 import Strike from '@tiptap/extension-strike'
-import { Table } from '@tiptap/extension-table'
-import TableRow from '@tiptap/extension-table-row'
-import TableCell from '@tiptap/extension-table-cell'
-import TableHeader from '@tiptap/extension-table-header'
-import TaskList from '@tiptap/extension-task-list'
-import TaskItem from '@tiptap/extension-task-item'
 import Image from '@tiptap/extension-image'
 import { Extension } from '@tiptap/core'
 import { pasteWithoutFormatting } from './pastePlain'
@@ -29,19 +22,12 @@ const PastePlainShortcut = Extension.create({
   },
 })
 
-// Strikethrough on Mod-Shift-X (Mod-Shift-S is reserved for "Save version").
+// Strikethrough on Mod-Shift-X (Mod-Shift-S opens Share, Mod-Shift-H opens History).
 const StrikeShortcut = Strike.extend({
   addKeyboardShortcuts() {
     return {
       'Mod-Shift-x': () => this.editor.commands.toggleStrike(),
     }
-  },
-})
-
-// The Highlight extension ships with Mod-Shift-H, which now opens Version history.
-const HighlightNoShortcut = Highlight.extend({
-  addKeyboardShortcuts() {
-    return {}
   },
 })
 
@@ -62,10 +48,11 @@ const FormattingShortcuts = Extension.create({
 // Stable list: re-creating extensions every render reconfigures TipTap and can loop.
 export const editorExtensions = [
   StarterKit.configure({
-    heading: { levels: [1, 2, 3, 4, 5, 6] },
+    heading: { levels: [1, 2, 3] },
     link: false,
     underline: false,
     strike: false,
+    codeBlock: false,
     undoRedo: {
       depth: 100,
       newGroupDelay: 500,
@@ -79,8 +66,6 @@ export const editorExtensions = [
   }),
   Underline,
   StrikeShortcut,
-  // No keyboard shortcut: Mod-Shift-H is reserved for Version history.
-  HighlightNoShortcut.configure({ multicolor: false }),
   Placeholder.configure({
     placeholder: () => {
       try {
@@ -92,12 +77,6 @@ export const editorExtensions = [
       }
     },
   }),
-  Table.configure({ resizable: false }),
-  TableRow,
-  TableHeader,
-  TableCell,
-  TaskList,
-  TaskItem.configure({ nested: true }),
   Image.configure({
     allowBase64: true,
     inline: false,

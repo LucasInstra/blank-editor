@@ -40,13 +40,6 @@ export const SLASH_COMMANDS = [
     shortcut: '1.',
   },
   {
-    id: 'taskList',
-    label: 'Task list',
-    description: 'Checklist with to-dos',
-    keywords: 'todo task checklist checkbox',
-    group: 'list',
-  },
-  {
     id: 'blockquote',
     label: 'Quote',
     description: 'Capture a quote',
@@ -62,28 +55,12 @@ export const SLASH_COMMANDS = [
     group: 'insert',
     shortcut: '---',
   },
-  {
-    id: 'table',
-    label: 'Table',
-    description: 'Insert a 3x3 table',
-    keywords: 'table grid rows columns',
-    group: 'insert',
-  },
-  {
-    id: 'codeBlock',
-    label: 'Code block',
-    description: 'Code snippet with monospace styling',
-    keywords: 'code pre snippet block',
-    group: 'more',
-    shortcut: '```',
-  },
 ]
 
 export const GROUP_LABELS = {
   heading: 'Headings',
   list: 'Lists',
   insert: 'Insert',
-  more: 'More',
 }
 
 export function filterSlashCommands(query) {

@@ -1,0 +1,134 @@
+import { useEffect, useRef, useState } from 'react'
+import { X } from 'lucide-react'
+import { useStore } from '../store/useStore'
+import { compressImageFileToDataUrl } from '../lib/imageCompress'
+
+export default function ProfileModal({ onClose }) {
+  const profileName = useStore((s) => s.profileName)
+  const profileAvatar = useStore((s) => s.profileAvatar)
+  const setProfile = useStore((s) => s.setProfile)
+  const [name, setName] = useState(profileName || '')
+  const [avatar, setAvatar] = useState(profileAvatar || null)
+  const [busy, setBusy] = useState(false)
+  const fileRef = useRef(null)
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose])
+
+  const display = name.trim() || 'Local'
+
+  const handleFile = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !file.type.startsWith('image/')) return
+    setBusy(true)
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file, { maxEdge: 256, quality: 0.85 })
+      setAvatar(dataUrl)
+    } catch (err) {
+      console.error('Avatar upload failed', err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const save = (e) => {
+    e.preventDefault()
+    setProfile({ name: name.trim(), avatar })
+    onClose()
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[115] flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Profile"
+    >
+      <button
+        type="button"
+        aria-label="Close profile"
+        className="absolute inset-0 bg-zinc-950/40 backdrop-blur-[1px] dark:bg-black/60"
+        onClick={onClose}
+      />
+      <form
+        onSubmit={save}
+        className="relative w-full max-w-[460px] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900"
+      >
+        <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
+          <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-50">Profile</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close profile"
+            className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+          >
+            <X size={17} />
+          </button>
+        </div>
+
+        <div className="space-y-4 px-5 py-5">
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-sm font-medium text-zinc-700 dark:text-zinc-100">Avatar</span>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleFile}
+            />
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={busy}
+              aria-label="Change avatar"
+              className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-zinc-200 bg-zinc-100 text-sm font-medium text-zinc-500 transition hover:opacity-90 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+            >
+              {avatar ? (
+                <img src={avatar} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <span aria-hidden="true">{display.slice(0, 1).toUpperCase()}</span>
+              )}
+            </button>
+          </div>
+
+          <label className="flex items-center justify-between gap-4">
+            <span className="text-sm font-medium text-zinc-700 dark:text-zinc-100">Name</span>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Local"
+              maxLength={50}
+              className="h-9 w-[250px] max-w-[65%] rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-100 dark:focus:border-zinc-500"
+            />
+          </label>
+        </div>
+
+        <div className="flex justify-end gap-2 px-5 pb-5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200"
+          >
+            Save
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
