@@ -540,6 +540,7 @@ export default function Layout({ children }) {
 
       if (shift && code === 'Comma') {
         e.preventDefault()
+        if (isFocusMode) setIsFocusMode(false)
         setShowMoreMenu((v) => !v)
         return
       }
@@ -603,6 +604,7 @@ export default function Layout({ children }) {
       }
       if (key === 's') {
         e.preventDefault()
+        if (isFocusMode) setIsFocusMode(false)
         state.toggleSidebar()
         return
       }
@@ -739,7 +741,7 @@ export default function Layout({ children }) {
           panelPadding
         )}
       >
-        {!isFocusMode && (
+        {(!isFocusMode || isPreviewing) && (
           <header
             data-testid="editor-header"
             className={clsx(
