@@ -1,11 +1,13 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist } from 'zustand/middleware'
 import { nanoid } from 'nanoid'
+import { z } from 'zod'
 import {
   createSnapshot,
   trimSnapshots,
   MAX_SNAPSHOTS_PER_PAGE,
 } from '../lib/pageHistory'
+import { idbStorage } from '../lib/persistStorage'
 
 const createPage = () => ({
   id: nanoid(10),
@@ -21,20 +23,34 @@ const createPage = () => ({
 
 const MAX_MODE_UNDO = 30
 
+const PageSchema = z
+  .object({
+    id: z.string().min(1),
+    title: z.string().catch(''),
+    content: z.string().catch(''),
+    updatedAt: z.number().finite().catch(0),
+    createdAt: z.number().finite().optional(),
+    pinnedAt: z.number().finite().nullable().catch(null),
+    isCustomTitle: z.boolean().catch(false),
+    goalType: z.enum(['word', 'character']).nullable().catch(null),
+    goalValue: z.number().positive().nullable().catch(null),
+  })
+  .passthrough()
+
+/** Validates one persisted page and fills defaults for older storage versions. */
 function normalizePage(page) {
-  if (!page || typeof page !== 'object') return page
+  const parsed = PageSchema.safeParse(page)
+  if (!parsed.success) return null
+  const data = parsed.data
   const now = Date.now()
-  const goalType = page.goalType === 'word' || page.goalType === 'character' ? page.goalType : null
-  const goalValue =
-    typeof page.goalValue === 'number' && page.goalValue > 0 ? page.goalValue : null
-  const hasGoal = Boolean(goalType && goalValue)
+  const hasGoal = Boolean(data.goalType && data.goalValue)
   return {
-    ...page,
-    createdAt: page.createdAt ?? page.updatedAt ?? now,
-    pinnedAt: page.pinnedAt ?? null,
-    goalType: hasGoal ? goalType : null,
-    goalValue: hasGoal ? goalValue : null,
-    isCustomTitle: Boolean(page.isCustomTitle),
+    ...data,
+    createdAt: data.createdAt ?? data.updatedAt ?? now,
+    updatedAt: data.updatedAt || data.createdAt || now,
+    pinnedAt: data.pinnedAt ?? null,
+    goalType: hasGoal ? data.goalType : null,
+    goalValue: hasGoal ? data.goalValue : null,
   }
 }
 
@@ -42,7 +58,9 @@ export function normalizePersisted(persisted) {
   if (!persisted || typeof persisted !== 'object') return persisted
   return {
     ...persisted,
-    pages: Array.isArray(persisted.pages) ? persisted.pages.map(normalizePage) : [],
+    pages: Array.isArray(persisted.pages)
+      ? persisted.pages.map(normalizePage).filter(Boolean)
+      : [],
     pageSnapshots:
       persisted.pageSnapshots && typeof persisted.pageSnapshots === 'object'
         ? persisted.pageSnapshots
@@ -426,13 +444,21 @@ export const useStore = create(
     {
       name: 'blank-page-storage',
       version: 2,
+      storage: createJSONStorage(() => idbStorage),
       migrate: (persisted) => normalizePersisted(persisted),
       merge: (persisted, current) => {
         const normalized = normalizePersisted(persisted) || {}
+        const pages = normalized.pages || current.pages
+        // Cross-tab hydration keeps this tab on its own page when it still exists.
+        const keepActive =
+          current.activePageId && pages.some((p) => p.id === current.activePageId)
+            ? current.activePageId
+            : null
         return {
           ...current,
           ...normalized,
-          pages: normalized.pages || current.pages,
+          pages,
+          activePageId: keepActive ?? normalized.activePageId ?? current.activePageId,
           pageSnapshots: normalized.pageSnapshots || current.pageSnapshots,
           counterMode: normalized.counterMode || current.counterMode,
           groupPagesBy: normalized.groupPagesBy || current.groupPagesBy,

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import confetti from 'canvas-confetti'
 import { Check } from 'lucide-react'
 import clsx from 'clsx'
 import { useStore } from '../store/useStore'
@@ -36,7 +35,9 @@ export default function Counter({ page, sidebarOpen, onToast }) {
       return
     }
     if (goalReached && !prev.reached) {
-      confetti({ particleCount: 100, spread: 70, origin: { x: 0.5, y: 0.8 } })
+      void import('canvas-confetti').then(({ default: confetti }) => {
+        confetti({ particleCount: 100, spread: 70, origin: { x: 0.5, y: 0.8 } })
+      })
     }
     prevGoalRef.current = { key, reached: goalReached }
   }, [hasGoal, goalReached, page?.id, page?.goalType, page?.goalValue])

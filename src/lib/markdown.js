@@ -1,5 +1,7 @@
 import TurndownService from 'turndown'
 import { gfm } from 'turndown-plugin-gfm'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 
 const turndown = new TurndownService({
   headingStyle: 'atx',
@@ -7,6 +9,22 @@ const turndown = new TurndownService({
   bulletListMarker: '-',
 })
 turndown.use(gfm)
+
+marked.setOptions({ gfm: true, breaks: false })
+
+/**
+ * Markdown to sanitized HTML for previews and HTML exports. Rendering with
+ * marked avoids booting a full editor instance just to display read-only text,
+ * and DOMPurify strips any unsafe markup from raw HTML embedded in the page.
+ */
+export function markdownToSafeHtml(markdown) {
+  try {
+    const html = marked.parse(markdown || '')
+    return DOMPurify.sanitize(typeof html === 'string' ? html : '')
+  } catch {
+    return ''
+  }
+}
 
 const DIVIDER_LINE = /^[-*_](\s*[-*_]){2,}\s*$/
 

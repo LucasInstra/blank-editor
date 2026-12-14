@@ -21,7 +21,6 @@ import { ConfirmDialog, PromptDialog } from './ConfirmDialog'
 import { useStore } from '../store/useStore'
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
-import { jsPDF } from 'jspdf'
 import { getTextStats } from '../lib/wordStats'
 import { THEME_OPTIONS, optionLabel, resolveTheme } from '../lib/editorPreferences'
 import { tip } from './editor/toolbarTips'
@@ -33,7 +32,6 @@ import {
   exportAllPagesZip,
   titleFromFilename,
   sanitizeFilename,
-  capturePageJpeg,
 } from '../lib/fileTransfer'
 
 const WELCOME_KEY = 'blank-editor-welcome-seen'
@@ -268,6 +266,7 @@ export default function Layout({ children }) {
 
   const captureExportJpeg = async (page) => {
     if (!page) return null
+    const { capturePageJpeg } = await import('../lib/captureImage')
     return capturePageJpeg(page, pageWidth)
   }
 
@@ -298,6 +297,7 @@ export default function Layout({ children }) {
     const scale = Math.min(1, MAX_MM / Math.max(widthMm, heightMm))
     widthMm *= scale
     heightMm *= scale
+    const { jsPDF } = await import('jspdf')
     const pdf = new jsPDF({
       orientation: widthMm > heightMm ? 'landscape' : 'portrait',
       unit: 'mm',

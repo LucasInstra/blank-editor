@@ -3,6 +3,7 @@ import {
   countWordsFromMarkdown,
   titleFromMarkdown,
   htmlToMarkdown,
+  markdownToSafeHtml,
 } from './markdown.js'
 
 describe('countWordsFromMarkdown', () => {
@@ -40,6 +41,35 @@ describe('titleFromMarkdown', () => {
   it('returns an empty string when there is nothing to derive', () => {
     expect(titleFromMarkdown('')).toBe('')
     expect(titleFromMarkdown('---\n\n***')).toBe('')
+  })
+})
+
+describe('markdownToSafeHtml', () => {
+  it('renders headings, emphasis and lists with marked', () => {
+    const html = markdownToSafeHtml('# Title\n\nHello **world**\n\n- one\n- two')
+    expect(html).toContain('<h1>Title</h1>')
+    expect(html).toContain('<strong>world</strong>')
+    expect(html).toContain('<li>one</li>')
+  })
+
+  it('renders GFM tables and task lists', () => {
+    const html = markdownToSafeHtml('| a | b |\n| - | - |\n| 1 | 2 |\n\n- [x] done')
+    expect(html).toContain('<table>')
+    expect(html).toContain('type="checkbox"')
+  })
+
+  it('strips scripts and event handlers from raw HTML', () => {
+    const html = markdownToSafeHtml(
+      '<script>alert(1)</script>\n\n<img src="x" onerror="alert(2)">\n\n[ok](https://example.com)'
+    )
+    expect(html).not.toContain('<script')
+    expect(html).not.toContain('onerror')
+    expect(html).toContain('href="https://example.com"')
+  })
+
+  it('returns an empty string for empty input', () => {
+    expect(markdownToSafeHtml('')).toBe('')
+    expect(markdownToSafeHtml(null)).toBe('')
   })
 })
 

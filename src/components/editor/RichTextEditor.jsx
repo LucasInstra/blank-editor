@@ -15,7 +15,7 @@ import LinkDialog from './LinkDialog'
 
 const SLASH_HINT_KEY = 'blank-editor-slash-hint'
 
-export default function RichTextEditor({ pageId, content, isCustomTitle }) {
+export default function RichTextEditor({ pageId, content, isCustomTitle, syncVersion = 0 }) {
   const updatePage = useStore((s) => s.updatePage)
   const savePageSnapshot = useStore((s) => s.savePageSnapshot)
   const showFixedToolbar = useStore((s) => s.showFixedToolbar)
@@ -390,7 +390,7 @@ export default function RichTextEditor({ pageId, content, isCustomTitle }) {
     queueMicrotask(() => {
       applyingExternalContent.current = false
     })
-  }, [pageId, editor, externalContentVersion]) // eslint-disable-line react-hooks/exhaustive-deps -- external restores + page change
+  }, [pageId, editor, externalContentVersion, syncVersion]) // eslint-disable-line react-hooks/exhaustive-deps -- external restores, cross-tab sync + page change
 
   useEffect(() => {
     lastMarkdownRef.current = content || ''

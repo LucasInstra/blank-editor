@@ -4,7 +4,7 @@ import MarkdownEditor from './editor/MarkdownEditor'
 import ReadOnlyPreview from './ReadOnlyPreview'
 import { formatSnapshotTime } from '../lib/pageHistory'
 
-export default function Editor() {
+export default function Editor({ syncVersion = 0 }) {
   const pages = useStore((s) => s.pages)
   const activePageId = useStore((s) => s.activePageId)
   const addPage = useStore((s) => s.addPage)
@@ -71,6 +71,7 @@ export default function Editor() {
     pageId: activePage.id,
     content: activePage.content,
     isCustomTitle: activePage.isCustomTitle,
+    syncVersion,
   }
 
   if (editorMode === 'markdown') {
