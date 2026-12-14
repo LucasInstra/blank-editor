@@ -60,6 +60,16 @@
 }
 
 @layer components {
+  .editor-shifted {
+    --editor-shift: 0px;
+  }
+
+  @media (min-width: 768px) {
+    .editor-shifted {
+      --editor-shift: 130px;
+    }
+  }
+
   .prose-editor {
     outline: none;
     font-family: var(--font-editor);

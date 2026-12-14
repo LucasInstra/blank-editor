@@ -50,7 +50,7 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
     editorProps: {
       attributes: {
         class:
-          'prose-editor w-full min-h-[60vh] text-zinc-800 dark:text-zinc-200 focus:outline-none',
+          'prose-editor w-full min-h-[60vh] text-zinc-800 dark:text-zinc-200 caret-blue-500 focus:outline-none',
       },
     },
   })

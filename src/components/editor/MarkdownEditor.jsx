@@ -215,7 +215,7 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
       onFocus={hideSidebarIfFullWidth}
       placeholder="Start writing..."
       spellCheck={spellcheck}
-      className="editor-source min-h-[60vh] w-full resize-none border-none bg-transparent p-0 text-zinc-800 placeholder:text-zinc-300 focus:outline-none focus:ring-0 dark:text-zinc-200 dark:placeholder:text-zinc-700"
+      className="editor-source min-h-[60vh] w-full resize-none border-none bg-transparent p-0 text-zinc-800 caret-blue-500 placeholder:text-zinc-300 focus:outline-none focus:ring-0 dark:text-zinc-200 dark:placeholder:text-zinc-600"
     />
   )
 }

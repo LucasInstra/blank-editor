@@ -749,7 +749,7 @@ export default function Layout({ children }) {
                   <PanelLeft size={18} strokeWidth={1.75} />
                 </button>
 
-                {activePage && (
+                {activePage && isSidebarOpen && (
                   <div className="relative min-w-0">
                     <button
                       type="button"
@@ -906,6 +906,7 @@ export default function Layout({ children }) {
           className={clsx(
             'mx-auto w-full px-6 pb-32 transition-[max-width,padding] duration-300 sm:px-8',
             isFocusMode ? 'pt-16' : 'pt-10',
+            !isFocusMode && isSidebarOpen && 'editor-shifted',
             showFixedToolbar && !isPreviewing && 'pb-36',
             getWidthClass()
           )}

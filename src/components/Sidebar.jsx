@@ -258,7 +258,7 @@ export default function Sidebar({
         className="fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col border-r border-zinc-200 bg-[#fbfaf8] text-sm text-zinc-900 dark:border-dashed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50"
         data-testid="sidebar"
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2.5 pb-2 pt-3.5">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 pb-2 pt-12">
           <div className="px-0.5">
             <button
               type="button"
@@ -338,7 +338,7 @@ export default function Sidebar({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 px-2.5 py-3">
+        <div className="flex items-center gap-1.5 px-3.5 py-3">
           <div className="relative min-w-0 flex-1">
             <button
               type="button"

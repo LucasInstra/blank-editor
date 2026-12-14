@@ -1,11 +1,11 @@
 import {
   Bold,
-  CodeXml,
+  Code,
   Heading1,
   Heading2,
   Heading3,
   Italic,
-  Link2,
+  Link,
   List,
   ListOrdered,
   Quote,
@@ -26,7 +26,7 @@ function ToolButton({ onClick, active, title, children, testId }) {
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       className={clsx(
-        'flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50',
+        'flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:hover:text-zinc-50',
         active && 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
       )}
     >
@@ -88,6 +88,7 @@ export default function FixedToolbar({ editor }) {
       data-testid="formatting-toolbar"
       role="toolbar"
       aria-label="Formatting"
+      style={{ left: 'calc(50% + var(--editor-shift, 0px))' }}
       className="fixed bottom-3 left-1/2 z-40 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-nowrap items-center gap-1 overflow-x-auto rounded-lg border border-zinc-200 bg-white px-3 py-2 shadow-[0_8px_30px_rgba(0,0,0,0.10)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-[0_8px_30px_rgba(0,0,0,0.35)]"
     >
       <ToolButton
@@ -128,7 +129,7 @@ export default function FixedToolbar({ editor }) {
         active={state?.code}
         onClick={() => editor.chain().focus().toggleCode().run()}
       >
-        <CodeXml size={17} strokeWidth={2.25} />
+        <Code size={17} strokeWidth={2.25} />
       </ToolButton>
       <ToolButton
         testId="format-link"
@@ -136,7 +137,7 @@ export default function FixedToolbar({ editor }) {
         active={state?.link}
         onClick={openLinkDialog}
       >
-        <Link2 size={17} strokeWidth={2.1} />
+        <Link size={17} strokeWidth={2.1} />
       </ToolButton>
 
       <Divider />
