@@ -1,4 +1,4 @@
-# Blank Page
+# Blank Editor
 
 A minimalist, distraction-free writing app for the browser. No accounts, no servers, no setup: just open the site and write. Pages and preferences are saved locally in your browser; the only network requests are Google Fonts (with local fallbacks) and the local dev/preview server.
 

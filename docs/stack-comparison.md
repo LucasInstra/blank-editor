@@ -1,7 +1,7 @@
-# Stack comparison: Blank Page vs this project
+# Stack comparison: blank.page vs Blank Editor
 
 Study of blank.page's public bundles (build `7c0c86c`, Dec 2026) compared with the
-local-first stack of Blank Page (this repository). The goal was to port what is
+local-first stack of Blank Editor (this repository). The goal was to port what is
 better on their side, and adopt anything better than both where it fits a
 no-backend app.
 

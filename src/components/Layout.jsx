@@ -13,6 +13,7 @@ import { useStore } from '../store/useStore'
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import { getTextStats } from '../lib/wordStats'
+import { titleFromMarkdown } from '../lib/markdown'
 import { THEME_OPTIONS, optionLabel, resolveTheme } from '../lib/editorPreferences'
 import { tip } from './editor/toolbarTips'
 import { shortcutLabel } from '../lib/platform'
@@ -235,6 +236,14 @@ export default function Layout({ children }) {
   const pageTitle = activePage?.title?.trim() || 'Untitled'
   const pageContent = activePage?.content || ''
   const wordCount = getTextStats(pageContent).wordCount
+  const tabTitle = activePage
+    ? activePage.title?.trim() || titleFromMarkdown(activePage.content).trim()
+    : ''
+
+  // Browser tab follows the open note title, or the app name for an empty page.
+  useEffect(() => {
+    document.title = tabTitle || 'Blank Editor'
+  }, [tabTitle])
 
   const handleCopy = async () => {
     if (!activePage) return
