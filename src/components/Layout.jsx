@@ -240,9 +240,15 @@ export default function Layout({ children }) {
     ? activePage.title?.trim() || titleFromMarkdown(activePage.content).trim()
     : ''
 
-  // Browser tab follows the open note title, or the app name for an empty page.
+  // Browser tab and favicon follow the open note: blank document icon for an
+  // untitled page, filled document icon once the note has a title.
   useEffect(() => {
-    document.title = tabTitle || 'Blank Editor'
+    const hasTitle = Boolean(tabTitle)
+    document.title = hasTitle ? tabTitle : 'Blank Editor'
+    const icon = document.getElementById('app-favicon')
+    if (icon) {
+      icon.setAttribute('href', hasTitle ? '/favicon-filled.svg' : '/favicon.svg')
+    }
   }, [tabTitle])
 
   const handleCopy = async () => {

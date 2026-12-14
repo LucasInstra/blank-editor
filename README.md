@@ -5,6 +5,7 @@ A minimalist, distraction-free writing app for the browser. No accounts, no serv
 ## Features
 
 - **Distraction-free editor** with rich-text and Markdown source modes sharing one document, plus a read-only Markdown preview (`Ctrl+P`)
+- **Dynamic tab identity**: the browser tab title and favicon follow the open note; an untitled page shows the outline document icon and a titled note shows the filled document icon
 - **Pages sidebar** with create, rename, delete, pin/unpin, drag a page onto Pinned to pin it and drag pinned pages to reorder them, arrow-key navigation, and `Delete` to remove the open page
 - **Page menu** (title or row "…") with Pin, Rename, History, Download (Markdown, HTML, plain text, JPG, PDF) and Delete
 - **Share menu** in the header with Copy as Markdown and Markdown/plain text/HTML downloads
