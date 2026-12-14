@@ -31,13 +31,15 @@ export default function LinkDialog({ editor, onClose }) {
   const textRef = useRef(null)
   const urlRef = useRef(null)
 
+  const collapsedExisting = existing && initial.from === initial.to
+
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      if (initial.selected) urlRef.current?.focus()
+      if (initial.selected || collapsedExisting) urlRef.current?.focus()
       else textRef.current?.focus()
     })
     return () => cancelAnimationFrame(frame)
-  }, [initial.selected])
+  }, [initial.selected, collapsedExisting])
 
   useEffect(() => {
     const onKey = (e) => {
@@ -64,6 +66,12 @@ export default function LinkDialog({ editor, onClose }) {
     const selectedNow = isCollapsed
       ? ''
       : editor.state.doc.textBetween(range.from, range.to, ' ')
+    if (collapsedExisting) {
+      // Caret is inside an existing link: only update its target.
+      editor.chain().focus().extendMarkRange('link').setLink({ href }).run()
+      onClose()
+      return
+    }
     const linkText = text.trim() || (isCollapsed ? href : selectedNow)
     if (isCollapsed) {
       editor
@@ -121,7 +129,9 @@ export default function LinkDialog({ editor, onClose }) {
         <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">
           {existing ? 'Edit link' : 'Insert link'}
         </h2>
-        <label className="mt-4 block text-xs text-zinc-500 dark:text-zinc-400">
+        <label
+          className={collapsedExisting ? 'mt-4 hidden' : 'mt-4 block text-xs text-zinc-500 dark:text-zinc-400'}
+        >
           Link text
           <input
             ref={textRef}

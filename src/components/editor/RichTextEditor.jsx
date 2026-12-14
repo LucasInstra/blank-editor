@@ -83,6 +83,7 @@ export default function RichTextEditor({ pageId, content, isCustomTitle }) {
 
       if (idleTimerRef.current) clearTimeout(idleTimerRef.current)
       idleTimerRef.current = setTimeout(() => {
+        idleTimerRef.current = null
         const current = useStore.getState().pages.find((p) => p.id === id)
         if (!current) return
         savePageSnapshot(id, { source: 'auto', label: 'Auto save' })
@@ -92,7 +93,15 @@ export default function RichTextEditor({ pageId, content, isCustomTitle }) {
     editor.on('update', persistMarkdown)
     return () => {
       editor.off('update', persistMarkdown)
-      if (idleTimerRef.current) clearTimeout(idleTimerRef.current)
+      if (idleTimerRef.current) {
+        // Flush a pending auto snapshot when switching pages or leaving the editor.
+        clearTimeout(idleTimerRef.current)
+        idleTimerRef.current = null
+        const id = pageIdRef.current
+        if (useStore.getState().pages.some((p) => p.id === id)) {
+          useStore.getState().savePageSnapshot(id, { source: 'auto', label: 'Auto save' })
+        }
+      }
     }
   }, [editor, updatePage, savePageSnapshot])
 

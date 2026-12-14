@@ -27,9 +27,15 @@ export default function HistoryPanel({
           <button
             type="button"
             onClick={onSaveVersion}
-            className="w-full rounded-md border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            disabled={Boolean(activePreviewId)}
+            title={
+              activePreviewId
+                ? 'Exit the snapshot preview to save the current version'
+                : undefined
+            }
+            className="w-full rounded-md border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:disabled:hover:bg-transparent"
           >
-            Save this version
+            Save current version
           </button>
         </div>
       }

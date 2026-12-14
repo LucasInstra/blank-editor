@@ -377,14 +377,22 @@ export default function Layout({ children }) {
     if (file) await importTextFile(file)
   }
 
-  // Drag a single .md/.txt file anywhere to import it as a page.
+  // Drag a single .md/.txt file anywhere to import it as a page. Any file drop
+  // outside the editor is captured so the browser never navigates to the file.
   useEffect(() => {
     const onDragOver = (e) => {
-      if (e.dataTransfer?.types?.includes('Files')) e.preventDefault()
+      if (Array.from(e.dataTransfer?.types || []).includes('Files')) e.preventDefault()
     }
     const onDrop = (e) => {
       const files = Array.from(e.dataTransfer?.files || [])
-      if (files.length !== 1) return
+      if (files.length === 0) return
+      // The editor already handled this drop (for example an image).
+      if (e.defaultPrevented) return
+      e.preventDefault()
+      if (files.length !== 1) {
+        showToast('Please drop only one file at a time')
+        return
+      }
       const file = files[0]
       if (file.type.startsWith('image/')) return
       const lower = file.name.toLowerCase()
@@ -394,8 +402,9 @@ export default function Layout({ children }) {
         lower.endsWith('.markdown') ||
         lower.endsWith('.text')
       ) {
-        e.preventDefault()
         void importTextFile(file)
+      } else {
+        showToast('Only Markdown (.md) and text (.txt) files are supported')
       }
     }
     document.addEventListener('dragover', onDragOver)
@@ -404,7 +413,7 @@ export default function Layout({ children }) {
       document.removeEventListener('dragover', onDragOver)
       document.removeEventListener('drop', onDrop)
     }
-  }, [importTextFile])
+  }, [importTextFile, showToast])
 
   const cyclePageWidth = () => {
     const widths = ['standard', 'wide', 'full']
@@ -454,6 +463,9 @@ export default function Layout({ children }) {
           break
         case 'settings':
           setShowMoreMenu(true)
+          break
+        case 'shortcuts':
+          setShowShortcuts(true)
           break
         default:
           break
@@ -725,7 +737,7 @@ export default function Layout({ children }) {
 
   return (
     <div className="flex min-h-screen bg-[#fbfaf8] font-sans text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100">
-      {!isFocusMode && (
+      {!isFocusMode && isSidebarOpen && (
         <Sidebar
           onExportPage={handleExportFormat}
           onOpenHistory={openHistory}
@@ -744,6 +756,8 @@ export default function Layout({ children }) {
         {(!isFocusMode || isPreviewing) && (
           <header
             data-testid="editor-header"
+            onFocusCapture={() => setChromeHidden(false)}
+            {...(chromeHidden && !isPreviewing ? { inert: '' } : {})}
             className={clsx(
               'sticky top-0 z-40 flex h-12 shrink-0 select-none items-center gap-1 bg-[#fbfaf8]/85 px-2.5 backdrop-blur-sm transition-opacity duration-300 dark:bg-zinc-950/85',
               chromeHidden && !isPreviewing && 'pointer-events-none opacity-0'

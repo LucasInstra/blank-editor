@@ -47,7 +47,7 @@ export default function Editor() {
               onClick={exitPreview}
               className="rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
-              Keep this version
+              Back to current version
             </button>
             <button
               type="button"

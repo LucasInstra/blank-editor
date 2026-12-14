@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { useStore } from './useStore.js'
+import { normalizePersisted, useStore } from './useStore.js'
 
 function page(id, overrides = {}) {
   return {
@@ -87,6 +87,34 @@ describe('page actions', () => {
     expect(useStore.getState().previewSnapshot.id).toBe('s1')
     useStore.getState().exitPreview()
     expect(useStore.getState().previewSnapshot).toBeNull()
+  })
+
+  it('keeps word goals and drops incomplete goals when rehydrating', () => {
+    const normalized = normalizePersisted({
+      pages: [
+        page('a', { goalType: 'word', goalValue: 250 }),
+        page('b', { goalType: 'character', goalValue: 1000 }),
+        page('c', { goalType: 'word', goalValue: null }),
+        page('d', { goalType: 'bogus', goalValue: 10 }),
+      ],
+    })
+    expect(normalized.pages[0]).toMatchObject({ goalType: 'word', goalValue: 250 })
+    expect(normalized.pages[1]).toMatchObject({ goalType: 'character', goalValue: 1000 })
+    expect(normalized.pages[2]).toMatchObject({ goalType: null, goalValue: null })
+    expect(normalized.pages[3]).toMatchObject({ goalType: null, goalValue: null })
+  })
+
+  it('promotes an unchanged auto snapshot when saving a manual version', () => {
+    useStore.setState({ pageSnapshots: {} })
+    useStore.getState().savePageSnapshot('a', { source: 'auto', label: 'Auto save' })
+    expect(useStore.getState().pageSnapshots.a[0].source).toBe('auto')
+    const promoted = useStore.getState().savePageSnapshot('a', {
+      source: 'manual',
+      label: 'Saved version',
+    })
+    expect(promoted.source).toBe('manual')
+    expect(useStore.getState().pageSnapshots.a).toHaveLength(1)
+    expect(useStore.getState().pageSnapshots.a[0].label).toBe('Saved version')
   })
 
   it('adds pages with timestamps and goal defaults', () => {

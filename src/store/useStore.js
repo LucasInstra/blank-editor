@@ -24,18 +24,21 @@ const MAX_MODE_UNDO = 30
 function normalizePage(page) {
   if (!page || typeof page !== 'object') return page
   const now = Date.now()
+  const goalType = page.goalType === 'word' || page.goalType === 'character' ? page.goalType : null
+  const goalValue =
+    typeof page.goalValue === 'number' && page.goalValue > 0 ? page.goalValue : null
+  const hasGoal = Boolean(goalType && goalValue)
   return {
     ...page,
     createdAt: page.createdAt ?? page.updatedAt ?? now,
     pinnedAt: page.pinnedAt ?? null,
-    goalType: page.goalType === 'character' ? 'character' : null,
-    goalValue:
-      typeof page.goalValue === 'number' && page.goalValue > 0 ? page.goalValue : null,
+    goalType: hasGoal ? goalType : null,
+    goalValue: hasGoal ? goalValue : null,
     isCustomTitle: Boolean(page.isCustomTitle),
   }
 }
 
-function normalizePersisted(persisted) {
+export function normalizePersisted(persisted) {
   if (!persisted || typeof persisted !== 'object') return persisted
   return {
     ...persisted,
@@ -301,7 +304,21 @@ export const useStore = create(
         const page = state.pages.find((p) => p.id === pageId)
         if (!page) return null
         const list = state.pageSnapshots[pageId] || []
-        if (list[0]?.content === page.content) return list[0]
+        const head = list[0]
+        if (head?.content === page.content) {
+          if (source !== 'manual') return head
+          // Saving a manual version of unchanged content promotes the head snapshot.
+          const promoted = {
+            ...head,
+            source: 'manual',
+            label: label || 'Saved version',
+            createdAt: Date.now(),
+          }
+          set({
+            pageSnapshots: { ...state.pageSnapshots, [pageId]: [promoted, ...list.slice(1)] },
+          })
+          return promoted
+        }
         const snap = createSnapshot(page.content, { source, label })
         const next = trimSnapshots([snap, ...list], MAX_SNAPSHOTS_PER_PAGE)
         set({

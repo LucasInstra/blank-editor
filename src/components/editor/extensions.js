@@ -38,6 +38,13 @@ const StrikeShortcut = Strike.extend({
   },
 })
 
+// The Highlight extension ships with Mod-Shift-H, which now opens Version history.
+const HighlightNoShortcut = Highlight.extend({
+  addKeyboardShortcuts() {
+    return {}
+  },
+})
+
 const FormattingShortcuts = Extension.create({
   name: 'formattingShortcuts',
   priority: 1000,
@@ -72,13 +79,8 @@ export const editorExtensions = [
   }),
   Underline,
   StrikeShortcut,
-  Highlight.extend({
-    addKeyboardShortcuts() {
-      return {
-        'Mod-Shift-h': () => this.editor.commands.toggleHighlight(),
-      }
-    },
-  }).configure({ multicolor: false }),
+  // No keyboard shortcut: Mod-Shift-H is reserved for Version history.
+  HighlightNoShortcut.configure({ multicolor: false }),
   Placeholder.configure({
     placeholder: () => {
       try {

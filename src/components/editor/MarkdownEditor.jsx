@@ -25,6 +25,7 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
   const textareaRef = useRef(null)
   const idleTimerRef = useRef(null)
   const lastContentRef = useRef(content || '')
+  const tabEscapeRef = useRef(false)
 
   const persist = (newContent, { snapshotLabel } = {}) => {
     const updates = { content: newContent }
@@ -44,6 +45,7 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
 
     if (idleTimerRef.current) clearTimeout(idleTimerRef.current)
     idleTimerRef.current = setTimeout(() => {
+      idleTimerRef.current = null
       savePageSnapshot(pageId, { source: 'auto', label: 'Auto save' })
     }, SNAPSHOT_IDLE_MS)
   }
@@ -88,22 +90,31 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
   }
 
   const handleKeyDown = (e) => {
+    // Esc then Tab lets keyboard users move focus out of the textarea.
+    if (e.key === 'Escape') {
+      tabEscapeRef.current = true
+      return
+    }
     if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      e.preventDefault()
       const el = e.currentTarget
       const start = el.selectionStart
       const end = el.selectionEnd
       if (e.shiftKey) {
         const lineStart = content.lastIndexOf('\n', start - 1) + 1
-        if (content.slice(lineStart, lineStart + 2) === '  ') {
-          const next = content.slice(0, lineStart) + content.slice(lineStart + 2)
-          persist(next)
-          requestAnimationFrame(() => {
-            el.selectionStart = el.selectionEnd = Math.max(lineStart, start - 2)
-          })
-        }
+        if (content.slice(lineStart, lineStart + 2) !== '  ') return
+        e.preventDefault()
+        const next = content.slice(0, lineStart) + content.slice(lineStart + 2)
+        persist(next)
+        requestAnimationFrame(() => {
+          el.selectionStart = el.selectionEnd = Math.max(lineStart, start - 2)
+        })
         return
       }
+      if (tabEscapeRef.current) {
+        tabEscapeRef.current = false
+        return
+      }
+      e.preventDefault()
       const next = content.slice(0, start) + '  ' + content.slice(end)
       persist(next)
       requestAnimationFrame(() => {
@@ -111,6 +122,7 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
       })
       return
     }
+    tabEscapeRef.current = false
     if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return
     if (e.shiftKey) {
       if (redoModeSwitch()) e.preventDefault()
@@ -174,16 +186,24 @@ export default function MarkdownEditor({ pageId, content, isCustomTitle }) {
 
   useEffect(() => {
     return () => {
-      if (idleTimerRef.current) clearTimeout(idleTimerRef.current)
+      if (idleTimerRef.current) {
+        // Flush a pending auto snapshot when switching pages or leaving the editor.
+        clearTimeout(idleTimerRef.current)
+        idleTimerRef.current = null
+        if (useStore.getState().pages.some((p) => p.id === pageId)) {
+          useStore.getState().savePageSnapshot(pageId, { source: 'auto', label: 'Auto save' })
+        }
+      }
       setSelectedWordCount(0)
       setSelectedCharacterCount(0)
     }
-  }, [setSelectedWordCount, setSelectedCharacterCount])
+  }, [pageId, setSelectedWordCount, setSelectedCharacterCount])
 
   return (
     <textarea
       ref={textareaRef}
       value={content}
+      title="Tab indents; press Esc then Tab to move focus"
       onChange={handleChange}
       onPaste={handlePaste}
       onKeyDown={handleKeyDown}

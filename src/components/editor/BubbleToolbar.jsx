@@ -122,7 +122,7 @@ export default function BubbleToolbar({ editor }) {
             <Strikethrough size={16} />
           </ToolButton>
           <ToolButton
-            title={tip('Highlight', '⌘⇧H', 'Ctrl+Shift+H')}
+            title="Highlight"
             active={active?.highlight}
             onClick={() => editor.chain().focus().toggleHighlight().run()}
           >

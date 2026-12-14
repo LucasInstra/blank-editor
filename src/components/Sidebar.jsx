@@ -64,6 +64,20 @@ export default function Sidebar({
     }
   }, [menu])
 
+  // Escape closes sidebar menus before the global ladder (preview, panels, focus).
+  useEffect(() => {
+    if (!menu && !displayMenuOpen) return
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      if (menu) setMenu(null)
+      else setDisplayMenuOpen(false)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [menu, displayMenuOpen])
+
   const { pinned, unpinned } = useMemo(() => {
     const pin = []
     const rest = []
@@ -151,8 +165,14 @@ export default function Sidebar({
     if (!dragged || dragged === targetPage.id) return
     const draggedPage = pages.find((p) => p.id === dragged)
     if (!draggedPage) return
-    if (draggedPage.pinnedAt && targetPage.pinnedAt) {
+    const draggedPinned = Boolean(draggedPage.pinnedAt)
+    const targetPinned = Boolean(targetPage.pinnedAt)
+    if (draggedPinned && targetPinned) {
       reorderPages(dragged, targetPage.id)
+    } else if (draggedPinned && !targetPinned) {
+      unpinPage(dragged)
+    } else if (!draggedPinned && targetPinned) {
+      pinPage(dragged)
     }
   }
 
@@ -201,9 +221,11 @@ export default function Sidebar({
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
+                e.stopPropagation()
                 commitEditing()
               } else if (e.key === 'Escape') {
                 e.preventDefault()
+                e.stopPropagation()
                 cancelEditing()
               }
             }}
@@ -278,7 +300,7 @@ export default function Sidebar({
               onKeyDown={handleListKeyDown}
               className="flex flex-col gap-3 rounded-md outline-none"
             >
-              {pinned.length > 0 && (
+              {(pinned.length > 0 || (dragId && unpinned.length > 0)) && (
                 <section
                   onDragOver={(e) => {
                     if (dragId) e.preventDefault()
@@ -293,9 +315,15 @@ export default function Sidebar({
                   }}
                 >
                   <div className="px-2 pb-1 text-xs text-zinc-400 dark:text-zinc-500">Pinned</div>
-                  <div className="space-y-px">
-                    {pinned.map((page) => renderRow(page))}
-                  </div>
+                  {pinned.length > 0 ? (
+                    <div className="space-y-px">
+                      {pinned.map((page) => renderRow(page))}
+                    </div>
+                  ) : (
+                    <div className="mx-1 rounded-lg border border-dashed border-zinc-300 px-2 py-2 text-xs text-zinc-400 dark:border-zinc-700">
+                      Drop here to pin
+                    </div>
+                  )}
                 </section>
               )}
 
