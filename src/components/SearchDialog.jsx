@@ -201,7 +201,7 @@ function SearchDialogContent({ onClose, onAction }) {
             placeholder={
               actionOnly ? 'Type a command' : 'Search pages, or type > for commands'
             }
-            aria-label="Search pages"
+            aria-label="Search pages and commands"
             enterKeyHint="search"
             className="w-full min-w-0 bg-transparent py-3.5 text-base text-zinc-900 placeholder:text-zinc-400 focus:outline-none sm:text-sm dark:text-zinc-100"
           />

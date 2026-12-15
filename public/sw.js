@@ -1,5 +1,7 @@
 /* Padly service worker: keeps the app shell and loaded assets available offline. */
-const CACHE_NAME = 'padly-v1'
+// The build replaces this placeholder with a fresh id on every deploy, so a new
+// release installs a clean cache and removes the previous release's assets.
+const CACHE_NAME = 'padly-__PADLY_BUILD_ID__'
 const SHELL_URLS = [
   '/',
   '/site.webmanifest',
@@ -15,11 +17,19 @@ function isCacheable(response) {
   return Boolean(response && (response.ok || response.type === 'opaque'))
 }
 
+async function safePut(cache, key, response) {
+  try {
+    await cache.put(key, response)
+  } catch {
+    // Quota or storage failures must never hide a successful network response.
+  }
+}
+
 async function cacheShellAssets(cache) {
   const response = await fetch('/', { cache: 'reload' })
   if (!response.ok) return
   const html = await response.clone().text()
-  await cache.put('/', response)
+  await safePut(cache, '/', response)
   const assets = new Set()
   for (const match of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)) {
     assets.add(match[1])
@@ -28,7 +38,7 @@ async function cacheShellAssets(cache) {
     [...assets].map(async (asset) => {
       try {
         const res = await fetch(asset, { cache: 'reload' })
-        if (res.ok) await cache.put(asset, res)
+        if (res.ok) await safePut(cache, asset, res)
       } catch {
         // A missing optional asset should not block the rest of the install.
       }
@@ -44,7 +54,7 @@ self.addEventListener('install', (event) => {
         SHELL_URLS.filter((url) => url !== '/').map(async (url) => {
           try {
             const res = await fetch(url, { cache: 'reload' })
-            if (res.ok) await cache.put(url, res)
+            if (res.ok) await safePut(cache, url, res)
           } catch {
             // Ignore individual shell failures and continue.
           }
@@ -64,29 +74,41 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys()
-      await Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
+      await Promise.all(
+        keys.filter((key) => key !== CACHE_NAME && key.startsWith('padly-')).map((key) =>
+          caches.delete(key)
+        )
+      )
       await self.clients.claim()
     })()
   )
 })
 
-// The page reports which same-origin assets it actually loaded (the lazy editor
-// chunk, for example) so the first offline session has the full app.
+// The page reports which assets it actually loaded (lazy editor chunks, fonts)
+// as each one finishes, so the first offline session has the full app.
 self.addEventListener('message', (event) => {
   const data = event.data
   if (!data || data.type !== 'CACHE_URLS' || !Array.isArray(data.urls)) return
   event.waitUntil(
     (async () => {
-      const cache = await caches.open(CACHE_NAME)
+      let cache
+      try {
+        cache = await caches.open(CACHE_NAME)
+      } catch {
+        return
+      }
       await Promise.all(
         data.urls.map(async (raw) => {
           try {
             const url = new URL(raw, self.location.origin)
-            if (url.origin !== self.location.origin) return
-            if (url.pathname.startsWith('/api/')) return
-            if (await cache.match(url.href)) return
+            const sameOrigin = url.origin === self.location.origin
+            if (!sameOrigin && !FONT_HOSTS.has(url.hostname)) return
+            if (sameOrigin && (url.pathname.startsWith('/api/') || url.pathname === '/sw.js')) {
+              return
+            }
+            if (await cache.match(url.href, { ignoreVary: true })) return
             const res = await fetch(url.href)
-            if (isCacheable(res)) await cache.put(url.href, res)
+            if (isCacheable(res)) await safePut(cache, url.href, res)
           } catch {
             // Missing one resource must not abort the rest.
           }
@@ -108,17 +130,27 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     event.respondWith(
       (async () => {
-        const cache = await caches.open(CACHE_NAME)
         try {
           const fresh = await fetch(request)
           if (fresh.ok) {
-            await cache.put('/', fresh.clone())
+            try {
+              const cache = await caches.open(CACHE_NAME)
+              await safePut(cache, '/', fresh.clone())
+            } catch {
+              // Cache failures must not hide the fresh page.
+            }
           }
           return fresh
         } catch {
-          const cached =
-            (await cache.match(request, { ignoreSearch: true })) || (await cache.match('/'))
-          return cached || Response.error()
+          try {
+            const cache = await caches.open(CACHE_NAME)
+            const cached =
+              (await cache.match(request, { ignoreSearch: true })) || (await cache.match('/'))
+            if (cached) return cached
+          } catch {
+            // Fall through to a network error response.
+          }
+          return Response.error()
         }
       })()
     )
@@ -128,14 +160,20 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin) {
     event.respondWith(
       (async () => {
-        const cache = await caches.open(CACHE_NAME)
-        const cached = await cache.match(request)
-        if (cached) return cached
+        let cache = null
+        try {
+          cache = await caches.open(CACHE_NAME)
+          const cached = await cache.match(request)
+          if (cached) return cached
+        } catch {
+          cache = null
+        }
         try {
           const fresh = await fetch(request)
-          if (isCacheable(fresh)) await cache.put(request, fresh.clone())
+          if (cache && isCacheable(fresh)) await safePut(cache, request, fresh.clone())
           return fresh
         } catch {
+          const cached = cache ? await cache.match(request).catch(() => null) : null
           return cached || Response.error()
         }
       })()
@@ -146,11 +184,17 @@ self.addEventListener('fetch', (event) => {
   if (FONT_HOSTS.has(url.hostname)) {
     event.respondWith(
       (async () => {
-        const cache = await caches.open(CACHE_NAME)
-        const cached = await cache.match(request)
+        let cache = null
+        let cached = null
+        try {
+          cache = await caches.open(CACHE_NAME)
+          cached = await cache.match(request, { ignoreVary: true })
+        } catch {
+          cache = null
+        }
         const network = fetch(request)
           .then(async (fresh) => {
-            if (isCacheable(fresh)) await cache.put(request, fresh.clone())
+            if (cache && isCacheable(fresh)) await safePut(cache, request, fresh.clone())
             return fresh
           })
           .catch(() => cached || Response.error())

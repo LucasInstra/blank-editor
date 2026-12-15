@@ -52,7 +52,7 @@ export default function EmojiPicker({ editor, emojiState, onHover, onSelect }) {
               aria-label={item.name}
               title={item.name}
               data-testid="emoji-option"
-              onMouseEnter={() => onHover(i)}
+              onMouseMove={() => onHover(i)}
               onMouseDown={(e) => {
                 e.preventDefault()
                 onSelect(item)

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Code2,
@@ -60,6 +61,18 @@ function groupResults(results) {
 }
 
 export default function SlashMenu({ editor, slash, results, onHover, onSelect }) {
+  const listRef = useRef(null)
+  const activeIndex = slash?.index ?? -1
+  const resultCount = results.length
+
+  useEffect(() => {
+    if (!slash || activeIndex < 0) return
+    const list = listRef.current
+    if (!list) return
+    const selected = list.querySelector('[aria-selected="true"]')
+    selected?.scrollIntoView({ block: 'nearest' })
+  }, [slash, activeIndex, resultCount])
+
   if (!slash) return null
   const position = getMenuPosition(editor, slash)
   const groups = groupResults(results)
@@ -67,6 +80,7 @@ export default function SlashMenu({ editor, slash, results, onHover, onSelect })
 
   return createPortal(
     <div
+      ref={listRef}
       data-export-hide="true"
       role="listbox"
       aria-label="Commands"
@@ -97,7 +111,7 @@ export default function SlashMenu({ editor, slash, results, onHover, onSelect })
                   type="button"
                   role="option"
                   aria-selected={active}
-                  onMouseEnter={() => onHover(index)}
+                  onMouseMove={() => onHover(index)}
                   onMouseDown={(e) => {
                     e.preventDefault()
                     onSelect(command)

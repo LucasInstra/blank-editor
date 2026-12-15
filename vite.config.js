@@ -1,3 +1,5 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -8,8 +10,25 @@ const API_PROXY = {
   },
 }
 
+const SW_PATH = fileURLToPath(new URL('./dist/sw.js', import.meta.url))
+
+// Stamp each production build so the service worker installs a fresh cache and
+// drops the previous release's hashed chunks instead of growing forever.
+function versionServiceWorker() {
+  return {
+    name: 'padly-sw-version',
+    apply: 'build',
+    closeBundle() {
+      if (!existsSync(SW_PATH)) return
+      const buildId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+      const source = readFileSync(SW_PATH, 'utf8').replaceAll('__PADLY_BUILD_ID__', buildId)
+      writeFileSync(SW_PATH, source)
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), versionServiceWorker()],
   server: {
     proxy: API_PROXY,
   },
