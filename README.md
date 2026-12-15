@@ -1,6 +1,6 @@
 # Write Pad
 
-A minimalist, distraction-free writing app for the browser. No accounts or servers required: just open the site and write. Pages and preferences are saved locally in your browser. Optionally, you can deploy the included Cloudflare Pages project (`write.pages.dev`) to add GitHub sign-in, multi-device sync and public share links on the free Pages + Functions + D1 plan.
+A minimalist, distraction-free writing app for the browser. No accounts or servers required: just open the site and write. Pages and preferences are saved locally in your browser. Optionally, you can deploy the included Cloudflare Pages project (`padly.pages.dev`) to add GitHub sign-in, multi-device sync and public share links on the free Pages + Functions + D1 plan.
 
 ## Features
 
@@ -96,7 +96,7 @@ npm run lint
 
 The backend lives in `worker/` (shared handler) and `functions/api/[[path]].js` (Pages Function catch-all), and uses only Cloudflare's free Pages + Functions + D1 plan (no credit card required):
 
-- **Cloudflare Pages**: static hosting for `dist/` at `https://write.pages.dev` and SPA fallback for `/s/*` via `public/_redirects`
+- **Cloudflare Pages**: static hosting for `dist/` at `https://padly.pages.dev` and SPA fallback for `/s/*` via `public/_redirects`
 - **Pages Functions**: all `/api/*` routes handled by the same fetch handler tested in `worker/test/`
 - **D1**: SQLite database for users, sessions, pages/tombstones and public shares
 - **GitHub OAuth**: sign-in (no e-mail service needed)
@@ -105,7 +105,7 @@ Pages stay in IndexedDB. When signed in, the app pushes its library and merges t
 
 ### Deploy to your Cloudflare account
 
-1. Create a GitHub OAuth App with homepage `https://write.pages.dev` and authorization callback URL `https://write.pages.dev/api/auth/github/callback` (or your custom domain).
+1. Create a GitHub OAuth App with homepage `https://padly.pages.dev` and authorization callback URL `https://padly.pages.dev/api/auth/github/callback` (or your custom domain).
 2. Create the D1 database (once) and copy the returned `database_id` into `wrangler.toml`:
 
    ```bash
@@ -118,17 +118,17 @@ Pages stay in IndexedDB. When signed in, the app pushes its library and merges t
    npm run pages:deploy:db
    ```
 
-4. Create the Pages project (once). The project name `write` gives the `https://write.pages.dev` address:
+4. Create the Pages project (once). The project name `padly` gives the `https://padly.pages.dev` address:
 
    ```bash
-   npx wrangler pages project create write --production-branch main
+   npx wrangler pages project create padly --production-branch main
    ```
 
 5. Store the OAuth credentials as Pages secrets before deploying, so the first production deployment already has them:
 
    ```bash
-   npx wrangler pages secret put GITHUB_CLIENT_ID --project-name write
-   npx wrangler pages secret put GITHUB_CLIENT_SECRET --project-name write
+   npx wrangler pages secret put GITHUB_CLIENT_ID --project-name padly
+   npx wrangler pages secret put GITHUB_CLIENT_SECRET --project-name padly
    ```
 
 6. Build and deploy:
@@ -137,7 +137,7 @@ Pages stay in IndexedDB. When signed in, the app pushes its library and merges t
    npm run pages:deploy
    ```
 
-7. Open `https://write.pages.dev`, go to Account and sign in with GitHub.
+7. Open `https://padly.pages.dev`, go to Account and sign in with GitHub.
 
 If you are migrating from the earlier `workers.dev` deployment, the D1 database (`blank-editor`) stays the same and keeps its data; update the GitHub OAuth callback URL to the Pages domain, and optionally delete the old Worker with `npx wrangler delete blank-editor`. Local browser data is tied to the origin, so sync/export notes from the old URL before switching.
 

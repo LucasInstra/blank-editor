@@ -1,7 +1,7 @@
-# Cloudflare Pages project (https://write.pages.dev).
+# Cloudflare Pages project (https://padly.pages.dev).
 # The Pages Functions entry in functions/api/[[path]].js serves /api/* using
 # the same handler as worker/src/index.js.
-name = "write"
+name = "padly"
 compatibility_date = "2026-12-01"
 pages_build_output_dir = "./dist"
 
