@@ -214,6 +214,10 @@
     border-radius: 0.25rem;
   }
 
+  .ProseMirror img {
+    cursor: pointer;
+  }
+
   .prose-editor img.ProseMirror-selectednode {
     outline: 2px solid #a1a1aa;
     outline-offset: 2px;

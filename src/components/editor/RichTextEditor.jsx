@@ -12,6 +12,7 @@ import FixedToolbar from './FixedToolbar'
 import SlashMenu from './SlashMenu'
 import EmojiPicker from './EmojiPicker'
 import LinkDialog from './LinkDialog'
+import ImageEditorDialog from './ImageEditorDialog'
 
 const SLASH_HINT_KEY = 'blank-editor-slash-hint'
 
@@ -34,6 +35,7 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
   const [slash, setSlash] = useState(null)
   const [emoji, setEmoji] = useState(null)
   const [linkOpen, setLinkOpen] = useState(false)
+  const [imageEdit, setImageEdit] = useState(null)
 
   useEffect(() => {
     isCustomTitleRef.current = isCustomTitle
@@ -121,6 +123,116 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
     window.addEventListener('blank:edit-link', onEditLink)
     return () => window.removeEventListener('blank:edit-link', onEditLink)
   }, [])
+
+  const openImageEditorFor = useCallback((pos, attrs) => {
+    if (!attrs?.src) return
+    setImageEdit({ pos, src: attrs.src, alt: attrs.alt || '' })
+  }, [])
+
+  const openSelectedImage = useCallback(() => {
+    if (!editor) return
+    const { selection, doc } = editor.state
+    if (selection?.node?.type?.name === 'image') {
+      openImageEditorFor(selection.from, selection.node.attrs)
+      return
+    }
+    let found = null
+    doc.descendants((node, pos) => {
+      if (found) return false
+      if (node.type.name === 'image') {
+        found = { pos, attrs: node.attrs }
+        return false
+      }
+      return true
+    })
+    if (found) openImageEditorFor(found.pos, found.attrs)
+  }, [editor, openImageEditorFor])
+
+  useEffect(() => {
+    const onEditImage = () => openSelectedImage()
+    window.addEventListener('blank:edit-image', onEditImage)
+    return () => window.removeEventListener('blank:edit-image', onEditImage)
+  }, [openSelectedImage])
+
+  const handleEditorDoubleClick = useCallback(
+    (event) => {
+      if (!editor) return
+      const target = event.target
+      if (!(target instanceof HTMLElement) || target.tagName !== 'IMG') return
+      let foundPos = -1
+      editor.state.doc.descendants((node, pos) => {
+        if (foundPos >= 0) return false
+        if (node.type.name === 'image') {
+          const dom = editor.view.nodeDOM(pos)
+          if (dom === target || (dom instanceof HTMLElement && dom.contains?.(target))) {
+            foundPos = pos
+            return false
+          }
+        }
+        return true
+      })
+      if (foundPos < 0) return
+      const node = editor.state.doc.nodeAt(foundPos)
+      if (!node || node.type.name !== 'image') return
+      event.preventDefault()
+      event.stopPropagation()
+      openImageEditorFor(foundPos, node.attrs)
+    },
+    [editor, openImageEditorFor]
+  )
+
+  const saveImageSnapshot = () => {
+    const id = pageIdRef.current
+    if (useStore.getState().pages.some((p) => p.id === id)) {
+      useStore.getState().savePageSnapshot(id, {
+        source: 'auto',
+        label: 'After image edit',
+      })
+    }
+  }
+
+  const findImageNode = (state, target) => {
+    let pos = target.pos
+    let node = state.doc.nodeAt(pos)
+    if (node?.type?.name === 'image' && node.attrs.src === target.src) {
+      return { pos, node }
+    }
+    let fallback = null
+    state.doc.descendants((candidate, candidatePos) => {
+      if (fallback) return false
+      if (candidate.type.name === 'image' && candidate.attrs.src === target.src) {
+        fallback = { pos: candidatePos, node: candidate }
+        return false
+      }
+      return true
+    })
+    return fallback
+  }
+
+  const replaceImageSrc = (target, nextSrc) => {
+    if (!editor) return false
+    const { state, view } = editor
+    const found = findImageNode(state, target)
+    if (!found) return false
+    const tr = state.tr.setNodeMarkup(found.pos, undefined, {
+      ...found.node.attrs,
+      src: nextSrc,
+    })
+    view.dispatch(tr)
+    view.focus()
+    return true
+  }
+
+  const removeImage = (target) => {
+    if (!editor) return false
+    const { state, view } = editor
+    const found = findImageNode(state, target)
+    if (!found) return false
+    const tr = state.tr.delete(found.pos, found.pos + found.node.nodeSize)
+    view.dispatch(tr)
+    view.focus()
+    return true
+  }
 
   // Spellcheck preference
   useEffect(() => {
@@ -420,7 +532,7 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
   if (!editor) return null
 
   return (
-    <div className="relative">
+    <div className="relative" onDoubleClick={handleEditorDoubleClick}>
       {showFixedToolbar && <FixedToolbar editor={editor} />}
       <EditorContent editor={editor} />
       <SlashMenu
@@ -439,6 +551,24 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
         />
       )}
       {linkOpen && <LinkDialog editor={editor} onClose={() => setLinkOpen(false)} />}
+      {imageEdit && (
+        <ImageEditorDialog
+          key={imageEdit.pos}
+          src={imageEdit.src}
+          alt={imageEdit.alt}
+          onClose={() => setImageEdit(null)}
+          onApply={(dataUrl) => {
+            const changed = replaceImageSrc(imageEdit, dataUrl)
+            setImageEdit(null)
+            if (changed) saveImageSnapshot()
+          }}
+          onRemove={() => {
+            const removed = removeImage(imageEdit)
+            setImageEdit(null)
+            if (removed) saveImageSnapshot()
+          }}
+        />
+      )}
     </div>
   )
 }

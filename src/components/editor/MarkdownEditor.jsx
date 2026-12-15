@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Pencil } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import {
   countWordsFromPlainText,
@@ -13,6 +14,12 @@ import {
 import { LARGE_EDIT_CHARS, SNAPSHOT_IDLE_MS } from '../../lib/pageHistory'
 import { getPlainTextStats } from '../../lib/wordStats'
 import { registerEscape } from '../../lib/escapeStack'
+import {
+  findMarkdownImages,
+  removeMarkdownImage,
+  replaceMarkdownImage,
+} from '../../lib/markdownImages'
+import ImageEditorDialog from './ImageEditorDialog'
 
 export default function MarkdownEditor({ pageId, content }) {
   const spellcheck = useStore((s) => s.spellcheck)
@@ -28,6 +35,8 @@ export default function MarkdownEditor({ pageId, content }) {
   const lastContentRef = useRef(content || '')
   const tabEscapeRef = useRef(false)
   const escapeUnregisterRef = useRef(null)
+  const [editingImage, setEditingImage] = useState(null)
+  const images = useMemo(() => findMarkdownImages(content || ''), [content])
 
   const livePage = () => useStore.getState().pages.find((p) => p.id === pageId)
   const liveContent = () => livePage()?.content || ''
@@ -211,6 +220,37 @@ export default function MarkdownEditor({ pageId, content }) {
     void insertImageFiles(files)
   }
 
+  const resolveImageTarget = (current, target) => {
+    const currentImages = findMarkdownImages(current)
+    return (
+      currentImages.find((img) => img.start === target.start && img.raw === target.raw) ||
+      currentImages.find((img) => img.src === target.src) ||
+      null
+    )
+  }
+
+  const handleApplyImageEdit = (dataUrl) => {
+    const target = editingImage
+    setEditingImage(null)
+    if (!target || !dataUrl) return
+    const current = liveContent()
+    const match = resolveImageTarget(current, target)
+    if (!match) return
+    const next = replaceMarkdownImage(current, match, dataUrl, target.alt)
+    if (next !== current) persist(next, { snapshotLabel: 'After image edit' })
+  }
+
+  const handleRemoveImageEdit = () => {
+    const target = editingImage
+    setEditingImage(null)
+    if (!target) return
+    const current = liveContent()
+    const match = resolveImageTarget(current, target)
+    if (!match) return
+    const next = removeMarkdownImage(current, match)
+    if (next !== current) persist(next, { snapshotLabel: 'After image edit' })
+  }
+
   useEffect(() => {
     lastContentRef.current = content || ''
   }, [pageId]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -244,32 +284,69 @@ export default function MarkdownEditor({ pageId, content }) {
   }, [pageId, setSelectedWordCount, setSelectedCharacterCount])
 
   return (
-    <textarea
-      ref={textareaRef}
-      value={content}
-      title="Tab indents; press Esc then Tab to move focus"
-      onChange={handleChange}
-      onPaste={handlePaste}
-      onDrop={handleDrop}
-      onKeyDown={handleKeyDown}
-      onSelect={(e) => reportSelection(e.currentTarget)}
-      onBlur={() => {
-        escapeUnregisterRef.current?.()
-        escapeUnregisterRef.current = null
-        tabEscapeRef.current = false
-        setSelectedWordCount(0)
-        setSelectedCharacterCount(0)
-      }}
-      onFocus={() => {
-        escapeUnregisterRef.current?.()
-        escapeUnregisterRef.current = registerEscape(() => {
-          tabEscapeRef.current = true
-        })
-        hideSidebarIfFullWidth()
-      }}
-      placeholder="Start writing..."
-      spellCheck={spellcheck}
-      className="editor-source min-h-[60vh] w-full resize-none border-none bg-transparent p-0 text-zinc-800 caret-blue-500 placeholder:text-zinc-300 focus:outline-none focus:ring-0 dark:text-zinc-200 dark:placeholder:text-zinc-600"
-    />
+    <>
+      {images.length > 0 && (
+        <div
+          data-export-hide="true"
+          className="mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900/60"
+        >
+          <span className="px-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            Images
+          </span>
+          {images.map((img, index) => (
+            <button
+              key={`${img.start}-${index}`}
+              type="button"
+              aria-label={`Edit image${img.alt ? `: ${img.alt}` : ''}`}
+              title={`Edit image${img.alt ? `: ${img.alt}` : ''}`}
+              onClick={() => setEditingImage(img)}
+              className="group relative h-16 w-16 overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800"
+            >
+              <img src={img.src} alt={img.alt} className="h-full w-full object-cover" />
+              <span className="absolute inset-0 flex items-center justify-center bg-black/0 text-transparent transition group-hover:bg-black/45 group-hover:text-white group-focus-visible:bg-black/45 group-focus-visible:text-white">
+                <Pencil size={15} />
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      <textarea
+        ref={textareaRef}
+        value={content}
+        title="Tab indents; press Esc then Tab to move focus"
+        onChange={handleChange}
+        onPaste={handlePaste}
+        onDrop={handleDrop}
+        onKeyDown={handleKeyDown}
+        onSelect={(e) => reportSelection(e.currentTarget)}
+        onBlur={() => {
+          escapeUnregisterRef.current?.()
+          escapeUnregisterRef.current = null
+          tabEscapeRef.current = false
+          setSelectedWordCount(0)
+          setSelectedCharacterCount(0)
+        }}
+        onFocus={() => {
+          escapeUnregisterRef.current?.()
+          escapeUnregisterRef.current = registerEscape(() => {
+            tabEscapeRef.current = true
+          })
+          hideSidebarIfFullWidth()
+        }}
+        placeholder="Start writing..."
+        spellCheck={spellcheck}
+        className="editor-source min-h-[60vh] w-full resize-none border-none bg-transparent p-0 text-zinc-800 caret-blue-500 placeholder:text-zinc-300 focus:outline-none focus:ring-0 dark:text-zinc-200 dark:placeholder:text-zinc-600"
+      />
+      {editingImage && (
+        <ImageEditorDialog
+          key={`${editingImage.start}-${editingImage.end}`}
+          src={editingImage.src}
+          alt={editingImage.alt}
+          onClose={() => setEditingImage(null)}
+          onApply={handleApplyImageEdit}
+          onRemove={handleRemoveImageEdit}
+        />
+      )}
+    </>
   )
 }
