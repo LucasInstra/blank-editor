@@ -9,11 +9,6 @@
       <stop offset="0" stop-color="#E4E5E9"/>
       <stop offset="1" stop-color="#C9CBD1"/>
     </linearGradient>
-    <linearGradient id="curl" x1="0.05" y1="0.05" x2="0.95" y2="0.95">
-      <stop offset="0" stop-color="#E3E5E9"/>
-      <stop offset="0.55" stop-color="#F7F7FA"/>
-      <stop offset="1" stop-color="#FFFFFF"/>
-    </linearGradient>
     <linearGradient id="band" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#F4F4F5"/>
       <stop offset="1" stop-color="#D4D4D8"/>
@@ -32,9 +27,6 @@
     </linearGradient>
     <filter id="padShadow" x="-20%" y="-20%" width="140%" height="150%">
       <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000000" flood-opacity="0.22"/>
-    </filter>
-    <filter id="curlShadow" x="-40%" y="-40%" width="180%" height="180%">
-      <feDropShadow dx="-5" dy="-6" stdDeviation="5" flood-color="#000000" flood-opacity="0.16"/>
     </filter>
     <clipPath id="sheetClip">
       <rect x="96" y="96" width="320" height="320" rx="64"/>
@@ -62,7 +54,6 @@
       <rect x="136" y="212" width="226" height="24" rx="12" fill="url(#bar)"/>
       <rect x="136" y="260" width="184" height="24" rx="12" fill="url(#bar)"/>
       <rect x="136" y="308" width="134" height="24" rx="12" fill="url(#bar)"/>
-      <path d="M 416 300 V 352 C 416 387 387 416 352 416 H 300 C 344 384 384 344 416 300 Z" fill="url(#curl)" filter="url(#curlShadow)"/>
     </g>
   </g>
 </svg>
