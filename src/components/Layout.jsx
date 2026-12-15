@@ -75,6 +75,7 @@ export default function Layout({ children }) {
   const deletePage = useStore((s) => s.deletePage)
   const deleteAllPages = useStore((s) => s.deleteAllPages)
   const renamePage = useStore((s) => s.renamePage)
+  const duplicatePage = useStore((s) => s.duplicatePage)
   const pinPage = useStore((s) => s.pinPage)
   const unpinPage = useStore((s) => s.unpinPage)
   const setActivePage = useStore((s) => s.setActivePage)
@@ -118,10 +119,16 @@ export default function Layout({ children }) {
     }
   }, [])
 
-  // Theme: system / light / dark
+  // Theme: system / light / dark. Mirror the choice to localStorage so the
+  // inline script in index.html can apply it before the app hydrates.
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark)
-  }, [isDark])
+    try {
+      window.localStorage.setItem('blank-editor-theme', theme)
+    } catch {
+      // ignore storage failures
+    }
+  }, [isDark, theme])
 
   const toggleTheme = useCallback(() => {
     const next = isDark ? 'light' : 'dark'
@@ -411,6 +418,22 @@ export default function Layout({ children }) {
         case 'new-page':
           addPage()
           break
+        case 'duplicate-page':
+          if (state.activePageId) duplicatePage(state.activePageId)
+          break
+        case 'export-markdown': {
+          const page = state.pages.find((p) => p.id === state.activePageId)
+          if (page) {
+            try {
+              exportMarkdown(page)
+              showToast('Exported as Markdown')
+            } catch (err) {
+              console.error(err)
+              showToast('Export failed')
+            }
+          }
+          break
+        }
         case 'preview':
           togglePreviewMarkdown()
           break
@@ -468,10 +491,12 @@ export default function Layout({ children }) {
     },
     [
       addPage,
+      duplicatePage,
       isFocusMode,
       openHistory,
       openShareMenu,
       requestDelete,
+      showToast,
       toggleFocusMode,
       toggleFullScreen,
       togglePreviewMarkdown,
@@ -857,6 +882,7 @@ export default function Layout({ children }) {
                             onRename={() =>
                               setRenameTarget({ pageId: activePage.id, title: pageTitle })
                             }
+                            onDuplicate={() => duplicatePage(activePage.id)}
                             onHistory={() => openHistory(activePage.id)}
                             onExport={(format, page) => handleExportFormat(format, page)}
                             onDelete={() => requestDelete(activePage.id)}
@@ -1025,7 +1051,11 @@ export default function Layout({ children }) {
         />
       )}
 
-      <SearchDialog open={showSearch} onClose={() => setShowSearch(false)} />
+      <SearchDialog
+        open={showSearch}
+        onClose={() => setShowSearch(false)}
+        onAction={handleShortcutAction}
+      />
 
       {activePage && (
         <Counter

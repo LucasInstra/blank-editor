@@ -11,7 +11,7 @@ const INFO = {
   updates: {
     title: 'Updates',
     label: 'Updates',
-    body: 'This version includes image editing and resizing, Markdown preview, version history, public share links and optional GitHub cloud sync.',
+    body: 'This version adds a command palette (Ctrl+K, then > for actions), duplicate pages, page width options, new slash commands for checklists, code blocks and tables, and an offline app shell. It also includes image editing and resizing, Markdown preview, version history, public share links and optional GitHub cloud sync.',
   },
   terms: {
     title: 'Terms',

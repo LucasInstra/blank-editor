@@ -38,6 +38,15 @@ export function isEmptyDraftPage(page) {
   )
 }
 
+/** "Notes" -> "Notes copy", "Notes copy" -> "Notes copy 2". */
+export function duplicateTitle(title) {
+  const base = (title || '').trim()
+  if (!base) return ''
+  const match = /^(.*) copy(?: (\d+))?$/.exec(base)
+  if (match) return `${match[1]} copy ${Number(match[2] || 1) + 1}`
+  return `${base} copy`
+}
+
 const MAX_MODE_UNDO = 30
 
 const PageSchema = z
@@ -289,6 +298,39 @@ export const useStore = create(
           modeSwitchPending: false,
           modeSwitchPendingPageId: null,
         }))
+        return newPage.id
+      },
+
+      duplicatePage: (id) => {
+        const state = get()
+        const original = state.pages.find((p) => p.id === id)
+        if (!original) return null
+        const now = Date.now()
+        const title = duplicateTitle(original.title)
+        const newPage = {
+          ...createPage(),
+          title,
+          content: original.content || '',
+          createdAt: now,
+          updatedAt: now,
+          modifiedAt: now,
+          isCustomTitle: title ? true : original.isCustomTitle,
+          goalType: original.goalType ?? null,
+          goalValue: original.goalValue ?? null,
+        }
+        const index = state.pages.findIndex((p) => p.id === id)
+        const pages = [...state.pages]
+        pages.splice(index + 1, 0, newPage)
+        set({
+          pages,
+          activePageId: newPage.id,
+          previewMarkdown: false,
+          previewSnapshot: null,
+          selectedWordCount: 0,
+          selectedCharacterCount: 0,
+          modeSwitchPending: false,
+          modeSwitchPendingPageId: null,
+        })
         return newPage.id
       },
 

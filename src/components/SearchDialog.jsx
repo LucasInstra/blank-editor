@@ -1,9 +1,48 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FileText, Search } from 'lucide-react'
+import {
+  Copy,
+  Download,
+  Eye,
+  FileCode2,
+  FilePlus,
+  FileText,
+  Focus,
+  Hash,
+  History,
+  Keyboard,
+  Maximize2,
+  PanelLeft,
+  Pilcrow,
+  Search,
+  Settings,
+  Share2,
+  SpellCheck,
+  SunMoon,
+} from 'lucide-react'
 import clsx from 'clsx'
 import { useStore } from '../store/useStore'
 import { pageSearchGroups } from '../lib/searchPages'
+import { filterCommandActions } from '../lib/commandPalette'
 import { useModalFocus } from '../lib/useModalFocus'
+
+const ACTION_ICONS = {
+  'new-page': FilePlus,
+  'duplicate-page': Copy,
+  'sidebar-toggle': PanelLeft,
+  history: History,
+  preview: Eye,
+  share: Share2,
+  'export-markdown': Download,
+  'focus-mode': Focus,
+  'full-screen': Maximize2,
+  'toggle-theme': SunMoon,
+  'markdown-mode': FileCode2,
+  counter: Hash,
+  'formatting-toolbar': Pilcrow,
+  spellcheck: SpellCheck,
+  settings: Settings,
+  shortcuts: Keyboard,
+}
 
 function HighlightedSnippet({ snippet }) {
   if (!snippet) return null
@@ -29,7 +68,7 @@ function HighlightedSnippet({ snippet }) {
   return <span className="line-clamp-2">{parts}</span>
 }
 
-function SearchDialogContent({ onClose }) {
+function SearchDialogContent({ onClose, onAction }) {
   const pages = useStore((s) => s.pages)
   const activePageId = useStore((s) => s.activePageId)
   const setActivePage = useStore((s) => s.setActivePage)
@@ -38,12 +77,50 @@ function SearchDialogContent({ onClose }) {
   const inputRef = useRef(null)
   const listRef = useRef(null)
 
-  const groups = useMemo(
-    () => pageSearchGroups(pages, query, { currentPageId: activePageId }),
-    [pages, query, activePageId]
+  const trimmedQuery = query.trim()
+  const actionOnly = trimmedQuery.startsWith('>')
+  const actionQuery = actionOnly ? trimmedQuery.slice(1).trim() : trimmedQuery
+
+  const pageGroups = useMemo(
+    () =>
+      actionOnly
+        ? []
+        : pageSearchGroups(pages, trimmedQuery, { currentPageId: activePageId }),
+    [pages, trimmedQuery, activePageId, actionOnly]
   )
+  const actionItems = useMemo(
+    () =>
+      onAction
+        ? filterCommandActions(actionQuery, {
+            quick: !actionOnly && trimmedQuery.length === 0,
+          })
+        : [],
+    [actionQuery, actionOnly, trimmedQuery, onAction]
+  )
+  const groups = useMemo(() => {
+    const next = pageGroups.map((group) => ({
+      label: group.label,
+      rows: group.rows.map((row) => ({
+        ...row,
+        type: 'page',
+        rowKey: `page-${row.pageId}`,
+      })),
+    }))
+    if (actionItems.length > 0) {
+      next.push({
+        label: !actionOnly && trimmedQuery.length === 0 ? 'Quick actions' : 'Actions',
+        rows: actionItems.map((action) => ({
+          type: 'action',
+          rowKey: `action-${action.id}`,
+          actionId: action.id,
+          label: action.label,
+        })),
+      })
+    }
+    return next
+  }, [pageGroups, actionItems, actionOnly, trimmedQuery])
   const rows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
-  const hasQuery = query.trim().length > 0
+  const hasQuery = trimmedQuery.length > 0
 
   useEffect(() => {
     const list = listRef.current
@@ -66,6 +143,11 @@ function SearchDialogContent({ onClose }) {
 
   const choose = (row) => {
     if (!row) return
+    if (row.type === 'action') {
+      onClose()
+      onAction?.(row.actionId)
+      return
+    }
     setActivePage(row.pageId)
     onClose()
   }
@@ -116,7 +198,9 @@ function SearchDialogContent({ onClose }) {
               setSelectedIndex(0)
             }}
             onKeyDown={onInputKeyDown}
-            placeholder="Search pages"
+            placeholder={
+              actionOnly ? 'Type a command' : 'Search pages, or type > for commands'
+            }
             aria-label="Search pages"
             enterKeyHint="search"
             className="w-full min-w-0 bg-transparent py-3.5 text-base text-zinc-900 placeholder:text-zinc-400 focus:outline-none sm:text-sm dark:text-zinc-100"
@@ -131,7 +215,9 @@ function SearchDialogContent({ onClose }) {
                   <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
                     Nothing found
                   </p>
-                  <p className="mt-1 text-xs text-zinc-500">Try another search term</p>
+                  <p className="mt-1 text-xs text-zinc-500">
+                    {actionOnly ? 'Try another command' : 'Try another search term'}
+                  </p>
                 </>
               ) : (
                 <>
@@ -153,8 +239,12 @@ function SearchDialogContent({ onClose }) {
                     flatIndex += 1
                     const index = flatIndex
                     const selected = index === selectedIndex
+                    const isAction = row.type === 'action'
+                    const Icon = isAction
+                      ? ACTION_ICONS[row.actionId] || Search
+                      : FileText
                     return (
-                      <li key={`${group.label}-${row.pageId}`}>
+                      <li key={row.rowKey}>
                         <button
                           type="button"
                           data-selected={selected ? 'true' : undefined}
@@ -167,7 +257,7 @@ function SearchDialogContent({ onClose }) {
                               : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/50'
                           )}
                         >
-                          <FileText size={15} className="mt-0.5 shrink-0 text-zinc-400" />
+                          <Icon size={15} className="mt-0.5 shrink-0 text-zinc-400" />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
                               {row.label}
@@ -192,13 +282,14 @@ function SearchDialogContent({ onClose }) {
           <span>↑↓ navigate</span>
           <span>↵ open</span>
           <span>esc close</span>
+          <span className="ml-auto hidden sm:inline">&gt; commands</span>
         </div>
       </div>
     </div>
   )
 }
 
-export default function SearchDialog({ open, onClose }) {
+export default function SearchDialog({ open, onClose, onAction }) {
   if (!open) return null
-  return <SearchDialogContent onClose={onClose} />
+  return <SearchDialogContent onClose={onClose} onAction={onAction} />
 }

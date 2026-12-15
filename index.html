@@ -17,6 +17,19 @@
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbfaf8" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#18181b" />
     <title>Padly</title>
+    <script>
+      // Apply the saved theme before first paint so dark mode never flashes light.
+      (function () {
+        try {
+          var theme = window.localStorage.getItem('blank-editor-theme')
+          var dark =
+            theme === 'dark' ||
+            ((!theme || theme === 'system') &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches)
+          if (dark) document.documentElement.classList.add('dark')
+        } catch (e) {}
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

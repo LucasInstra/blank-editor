@@ -42,7 +42,9 @@ describe('filterSlashCommands', () => {
     ])
     expect(filterSlashCommands('list bullet').map((c) => c.id)).toEqual(['bulletList'])
     expect(filterSlashCommands('  divider ').map((c) => c.id)).toEqual(['horizontalRule'])
-    expect(filterSlashCommands('table')).toEqual([])
+    expect(filterSlashCommands('table').map((c) => c.id)).toEqual(['table'])
+    expect(filterSlashCommands('todo').map((c) => c.id)).toEqual(['taskList'])
+    expect(filterSlashCommands('code snippet').map((c) => c.id)).toEqual(['codeBlock'])
   })
 
   it('returns an empty list when nothing matches', () => {

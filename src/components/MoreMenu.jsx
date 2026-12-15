@@ -3,6 +3,7 @@ import { Check } from 'lucide-react'
 import clsx from 'clsx'
 import { useStore } from '../store/useStore'
 import {
+  PAGE_WIDTH_OPTIONS,
   TEXT_SIZE_OPTIONS,
   THEME_OPTIONS,
   TYPEFACE_OPTIONS,
@@ -59,6 +60,8 @@ export default function MoreMenu({ onClose, onOpenShortcuts }) {
   const setTypeface = useStore((s) => s.setTypeface)
   const textSize = useStore((s) => s.textSize)
   const setTextSize = useStore((s) => s.setTextSize)
+  const pageWidth = useStore((s) => s.pageWidth)
+  const setPageWidth = useStore((s) => s.setPageWidth)
   const spellcheck = useStore((s) => s.spellcheck)
   const toggleSpellcheck = useStore((s) => s.toggleSpellcheck)
   const showCounter = useStore((s) => s.showCounter)
@@ -92,6 +95,13 @@ export default function MoreMenu({ onClose, onOpenShortcuts }) {
       options: TEXT_SIZE_OPTIONS,
       current: textSize,
       onSelect: setTextSize,
+    },
+    pageWidth: {
+      label: 'Page width',
+      value: optionLabel(PAGE_WIDTH_OPTIONS, pageWidth),
+      options: PAGE_WIDTH_OPTIONS,
+      current: pageWidth,
+      onSelect: setPageWidth,
     },
   }
 

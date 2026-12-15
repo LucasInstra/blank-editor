@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { isEmptyDraftPage, normalizePersisted, useStore } from './useStore.js'
+import {
+  duplicateTitle,
+  isEmptyDraftPage,
+  normalizePersisted,
+  useStore,
+} from './useStore.js'
 
 function page(id, overrides = {}) {
   return {
@@ -263,6 +268,47 @@ describe('page actions', () => {
     })
     useStore.getState().initStore()
     expect(useStore.getState().activePageId).toBe('a')
+  })
+
+  it('duplicates a page next to the original and makes it active', () => {
+    useStore.setState({
+      pages: [
+        page('a', {
+          title: 'Notes',
+          content: '# Notes\n\nBody',
+          pinnedAt: 42,
+          goalType: 'word',
+          goalValue: 300,
+        }),
+        page('b'),
+      ],
+      activePageId: 'a',
+    })
+    const copyId = useStore.getState().duplicatePage('a')
+    const state = useStore.getState()
+    const copy = state.pages.find((p) => p.id === copyId)
+    expect(state.pages.map((p) => p.id)).toEqual(['a', copyId, 'b'])
+    expect(copy).toMatchObject({
+      title: 'Notes copy',
+      isCustomTitle: true,
+      content: '# Notes\n\nBody',
+      pinnedAt: null,
+      goalType: 'word',
+      goalValue: 300,
+    })
+    expect(copy.id).not.toBe('a')
+    expect(state.activePageId).toBe(copyId)
+
+    const secondId = useStore.getState().duplicatePage(copyId)
+    expect(useStore.getState().pages.find((p) => p.id === secondId).title).toBe('Notes copy 2')
+    expect(useStore.getState().duplicatePage('missing')).toBeNull()
+  })
+
+  it('builds copy titles without stacking "copy"', () => {
+    expect(duplicateTitle('Notes')).toBe('Notes copy')
+    expect(duplicateTitle('Notes copy')).toBe('Notes copy 2')
+    expect(duplicateTitle('Notes copy 2')).toBe('Notes copy 3')
+    expect(duplicateTitle('   ')).toBe('')
   })
 
   it('adds pages with timestamps and goal defaults', () => {

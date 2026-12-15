@@ -14,6 +14,7 @@ import TaskItem from '@tiptap/extension-task-item'
 import Image from '@tiptap/extension-image'
 import {
   Extension,
+  InputRule,
   ResizableNodeView,
   getRenderedAttributes,
   mergeAttributes,
@@ -457,6 +458,50 @@ const ImageMoveDrag = Extension.create({
   },
 })
 
+// TipTap's list input rules wrap a paragraph in a new list, which cannot run on
+// an item that is already inside a list, leaving the typed "- " or "2. " as
+// literal text. When a marker is typed at the start of an existing list item,
+// just strip it so the text continues in that item.
+function inputRuleIsInList(state, range) {
+  const $from = state.doc.resolve(range.from)
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const name = $from.node(depth).type.name
+    if (name === 'listItem' || name === 'taskItem') return true
+  }
+  return false
+}
+
+const ListMarkerInputRules = Extension.create({
+  name: 'listMarkerInputRules',
+  addInputRules() {
+    const stripMarker = (find) =>
+      new InputRule({
+        find,
+        handler: ({ state, range }) => {
+          if (!inputRuleIsInList(state, range)) return null
+          state.tr.delete(range.from, range.to)
+          return undefined
+        },
+      })
+    const taskMarker = new InputRule({
+      find: /^\s*\[\s?\]\s$/,
+      handler: ({ state, range, chain }) => {
+        if (inputRuleIsInList(state, range)) {
+          state.tr.delete(range.from, range.to)
+          return undefined
+        }
+        chain().deleteRange(range).toggleTaskList().run()
+        return undefined
+      },
+    })
+    return [
+      stripMarker(/^\s*([-+*])\s$/),
+      stripMarker(/^(\d+)[.)]\s$/),
+      taskMarker,
+    ]
+  },
+})
+
 const FormattingShortcuts = Extension.create({
   name: 'formattingShortcuts',
   priority: 1000,
@@ -516,6 +561,7 @@ export const editorExtensions = [
   ImagePasteDrop,
   ModeSwitchHistory,
   PastePlainShortcut,
+  ListMarkerInputRules,
   FormattingShortcuts,
 ]
 

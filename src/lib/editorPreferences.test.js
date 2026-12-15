@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  PAGE_WIDTH_OPTIONS,
   TEXT_SIZE_OPTIONS,
   THEME_OPTIONS,
   TYPEFACE_OPTIONS,
@@ -19,6 +20,8 @@ describe('editor preferences helpers', () => {
   it('falls back to the first label for unknown ids', () => {
     expect(optionLabel(THEME_OPTIONS, 'dark')).toBe('Dark')
     expect(optionLabel(TEXT_SIZE_OPTIONS, 'nope')).toBe('Small')
+    expect(optionLabel(PAGE_WIDTH_OPTIONS, 'wide')).toBe('Wide')
+    expect(optionLabel(PAGE_WIDTH_OPTIONS, 'unknown')).toBe('Standard')
   })
 
   it('resolves theme against the system preference', () => {

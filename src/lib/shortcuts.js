@@ -35,7 +35,7 @@ export const SHORTCUT_GROUPS = [
   {
     title: 'Go to',
     items: [
-      { id: 'search', label: 'Search', keys: keys('⌘ K', 'Ctrl K') },
+      { id: 'search', label: 'Search & commands', keys: keys('⌘ K', 'Ctrl K') },
       { id: 'sidebar-toggle', label: 'Pages', keys: keys('⌘ S', 'Ctrl S') },
       { id: 'settings', label: 'Settings', keys: keys('⌘ ⇧ ,', 'Ctrl Shift ,') },
       { id: 'shortcuts', label: 'Shortcuts', keys: keys('⌘ ⇧ K', 'Ctrl Shift K') },

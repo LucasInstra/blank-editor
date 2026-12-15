@@ -8,16 +8,17 @@ A minimalist, distraction-free writing app for the browser. No accounts or serve
 - **Distraction-free editor** with rich-text and Markdown source modes sharing one document, plus a read-only Markdown preview (`Ctrl+P`)
 - **Dynamic tab identity**: the browser tab title and favicon follow the open note; an untitled page shows a blank white document icon and a titled note shows the same document with written lines
 - **Pages sidebar** with create, rename, delete, pin/unpin, drag a page onto Pinned to pin it and drag pinned pages to reorder them, arrow-key navigation, and `Delete` to remove the open page
-- **Page menu** (title or row "…") with Pin, Rename, History, Download (Markdown, HTML, plain text, JPG, PDF) and Delete
+- **Page menu** (title or row "…") with Pin, Rename, Duplicate, History, Download (Markdown, HTML, plain text, JPG, PDF) and Delete
 - **Share menu** in the header with Copy as Markdown, Markdown/plain text/HTML downloads, and public link controls when the optional cloud backend is connected
 - **Optional cloud sync**: sign in with GitHub, sync pages automatically across devices with per-page last-write-wins merge and deletion tombstones, sync manually from Account, and keep working offline with automatic retry
 - **Public share links**: publish the open page from the Share menu, copy or open `/s/:slug`, update the published copy, or unpublish it; deleting a page unpublishes its link
 - **Automatic titles** derived from the first line (headings keep their text, plain lines keep the first four words)
-- **Page search** with `Ctrl+K` (or `Cmd+K`) or the sidebar search icon: recent pages when empty, instant content matches grouped into "This page" and "Other pages" (or "Pages" when the open page does not match), highlighted snippets, and keyboard navigation
+- **Command palette and page search** with `Ctrl+K` (or `Cmd+K`) or the sidebar search icon: recent pages and quick actions when empty, instant content matches grouped into "This page" and "Other pages" (or "Pages" when the open page does not match), highlighted snippets, keyboard navigation, and `>` to run commands such as New page, Duplicate current page, Toggle theme or Markdown mode, Focus mode, Version history, Download as Markdown and Settings
 - **Auto-save** to IndexedDB, with automatic and manual version snapshots
+- **Offline app**: an installable PWA whose service worker caches the app shell, fonts and loaded chunks, so Padly opens, edits and saves without a network connection and still picks up new deploys when online
 - **Version history panel** (`Ctrl+Shift+H`): versions grouped by day with word-count changes, on-page preview, restore, and "Save current version"
-- **Appearance settings**: System, Light, and Dark themes matching blank.page's zinc palette; Sans, Serif, and Mono typography; Small, Regular, and Large text sizes
-- **Formatting toolbar** at the bottom (bold, italic, underline, strikethrough, inline code, link, H1-H3, numbered list, bulleted list, quote), slash commands (`/`), emoji picker (`:`), Markdown input rules, link dialog, and paste without formatting
+- **Appearance settings**: System, Light, and Dark themes matching blank.page's zinc palette (applied before first paint, so dark mode never flashes light); Sans, Serif, and Mono typography; Small, Regular, and Large text sizes; Standard, Wide and Full page width
+- **Formatting toolbar** at the bottom (bold, italic, underline, strikethrough, inline code, link, H1-H3, numbered list, bulleted list, quote), slash commands (`/`) for headings, lists, checklist, quote, divider, code block and table, emoji picker (`:`), Markdown input rules, link dialog, and paste without formatting
 - **Image editing, resizing, alignment and moving**: paste or drop images, click an image to open a floating toolbar above or below it (chosen from the click position and kept stable on that side while editing, flipping only when viewport space requires, and following the image while dragging) with Edit, left/center/right alignment, width controls (`-`, px input, `+`, reset) and drag handles on the image corners; drag the image horizontally to place it freely between the margins, or drag it up/down to move it to another line/block (with a blue drop indicator), or double-click for the editor with live preview, crop handles, rotate, flip, resize with aspect lock, seven presets (Original, Vivid, Warm, Cool, Mono, Sepia, Fade), and adjustments for brightness, contrast, saturation, warmth and fade. Resized or positioned images are stored in Markdown as `<img>` with width/height plus `data-align` or `data-offset`, so the editor, previews, public pages and image/PDF exports keep the layout. Edits replace the image in place as optimized WebP/JPEG, preserve alt text and save a version snapshot, with an option to remove the image; Markdown mode shows an Images thumbnail strip
 - **Local account and profile**: sidebar account menu (Account, Export pages), Account modal (cloud account, storage, page count, Edit profile, Export pages, Delete all pages) and Profile modal (local avatar and name)
 - **Word counter** with selection count, Words/Characters switch, reading time, and per-page word or character goals with a progress bar and confetti
@@ -36,7 +37,7 @@ A minimalist, distraction-free writing app for the browser. No accounts or serve
 | Preview | `Ctrl+P` |
 | Share menu | `Ctrl+Shift+S` |
 | Version history | `Ctrl+Shift+H` |
-| Search pages | `Ctrl+K` |
+| Search pages and commands | `Ctrl+K` |
 | Settings | `Ctrl+Shift+,` |
 | Shortcuts | `Ctrl+Shift+K` |
 | Focus mode | `Ctrl+.` |
@@ -62,6 +63,7 @@ A minimalist, distraction-free writing app for the browser. No accounts or serve
 - canvas-confetti for goal celebrations
 - Lucide icons
 - Optional backend: Cloudflare Pages + Pages Functions (`functions/api/[[path]].js`) + D1 (SQLite), GitHub OAuth, same-origin API and static asset hosting
+- Service worker (`public/sw.js`) for offline shell, font and lazy-chunk caching
 - Vitest for unit tests (API routes are tested with an in-memory D1 adapter backed by `node:sqlite`)
 
 See [`docs/stack-comparison.md`](docs/stack-comparison.md) for the stack decisions

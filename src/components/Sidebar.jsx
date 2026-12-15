@@ -22,6 +22,7 @@ export default function Sidebar({
   const addPage = useStore((s) => s.addPage)
   const setActivePage = useStore((s) => s.setActivePage)
   const renamePage = useStore((s) => s.renamePage)
+  const duplicatePage = useStore((s) => s.duplicatePage)
   const pinPage = useStore((s) => s.pinPage)
   const unpinPage = useStore((s) => s.unpinPage)
   const reorderPages = useStore((s) => s.reorderPages)
@@ -457,6 +458,7 @@ export default function Sidebar({
                   menu.page.pinnedAt ? unpinPage(menu.page.id) : pinPage(menu.page.id)
                 }
                 onRename={() => startEditing(menu.page)}
+                onDuplicate={() => duplicatePage(menu.page.id)}
                 onHistory={() => onOpenHistory?.(menu.page.id)}
                 onExport={(format, page) => onExportPage?.(format, page)}
                 onDelete={() => onRequestDelete?.(menu.page.id)}

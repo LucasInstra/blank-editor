@@ -561,11 +561,20 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
         case 'orderedList':
           chain.toggleOrderedList().run()
           break
+        case 'taskList':
+          chain.toggleTaskList().run()
+          break
         case 'blockquote':
           chain.toggleBlockquote().run()
           break
         case 'horizontalRule':
           chain.setHorizontalRule().run()
+          break
+        case 'codeBlock':
+          chain.toggleCodeBlock().run()
+          break
+        case 'table':
+          chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
           break
         default:
           break

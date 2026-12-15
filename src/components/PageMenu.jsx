@@ -18,6 +18,7 @@ export default function PageMenu({
   isPinned,
   onTogglePin,
   onRename,
+  onDuplicate,
   onHistory,
   onExport,
   onDelete,
@@ -50,6 +51,16 @@ export default function PageMenu({
       <button type="button" role="menuitem" className={rowClass} onClick={() => run(onRename)}>
         <span>Rename</span>
       </button>
+      {onDuplicate && (
+        <button
+          type="button"
+          role="menuitem"
+          className={rowClass}
+          onClick={() => run(onDuplicate)}
+        >
+          <span>Duplicate</span>
+        </button>
+      )}
       {hasHistory && (
         <button type="button" role="menuitem" className={rowClass} onClick={() => run(onHistory)}>
           <span>History</span>

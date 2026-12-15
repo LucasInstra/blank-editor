@@ -40,6 +40,14 @@ export const SLASH_COMMANDS = [
     shortcut: '1.',
   },
   {
+    id: 'taskList',
+    label: 'Checklist',
+    description: 'To-do list with checkboxes',
+    keywords: 'todo task checkbox checklist list',
+    group: 'list',
+    shortcut: '[]',
+  },
+  {
     id: 'blockquote',
     label: 'Quote',
     description: 'Capture a quote',
@@ -54,6 +62,22 @@ export const SLASH_COMMANDS = [
     keywords: 'hr divider line separator rule',
     group: 'insert',
     shortcut: '---',
+  },
+  {
+    id: 'codeBlock',
+    label: 'Code block',
+    description: 'Formatted code snippet',
+    keywords: 'code block snippet pre monospace',
+    group: 'insert',
+    shortcut: '```',
+  },
+  {
+    id: 'table',
+    label: 'Table',
+    description: 'Insert a 3x3 table',
+    keywords: 'table grid rows columns cells',
+    group: 'insert',
+    shortcut: '|',
   },
 ]
 

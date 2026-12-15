@@ -16,6 +16,12 @@ export const TEXT_SIZE_OPTIONS = [
   { id: 'large', label: 'Large' },
 ]
 
+export const PAGE_WIDTH_OPTIONS = [
+  { id: 'standard', label: 'Standard' },
+  { id: 'wide', label: 'Wide' },
+  { id: 'full', label: 'Full' },
+]
+
 export function optionLabel(options, id) {
   return options.find((option) => option.id === id)?.label || options[0].label
 }
