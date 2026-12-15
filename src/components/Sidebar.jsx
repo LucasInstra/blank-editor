@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MoreHorizontal, Plus, Search } from 'lucide-react'
 import clsx from 'clsx'
-import { useStore } from '../store/useStore'
+import { useStore, isEmptyDraftPage } from '../store/useStore'
 import PageMenu from './PageMenu'
 import { registerEscape } from '../lib/escapeStack'
 
@@ -75,21 +75,17 @@ export default function Sidebar({
     })
   }, [editingPageId])
 
-  const { pinned, unpinned } = useMemo(() => {
-    const pin = []
-    const rest = []
-    for (const page of pages) {
-      if (page.pinnedAt) pin.push(page)
-      else rest.push(page)
-    }
-    rest.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
-    return { pinned: pin, unpinned: rest }
-  }, [pages])
+  const pinned = []
+  const unpinned = []
+  for (const page of pages) {
+    if (isEmptyDraftPage(page)) continue
+    if (page.pinnedAt) pinned.push(page)
+    else unpinned.push(page)
+  }
+  unpinned.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
 
-  const visibleIds = useMemo(
-    () => [...pinned, ...unpinned].map((p) => p.id),
-    [pinned, unpinned]
-  )
+  const hasListedPages = pinned.length > 0 || unpinned.length > 0
+  const visibleIds = [...pinned, ...unpinned].map((p) => p.id)
 
   if (!isSidebarOpen) return null
 
@@ -114,12 +110,26 @@ export default function Sidebar({
     setEditTitle('')
   }
 
+  const handleNewPage = () => {
+    const active = pages.find((p) => p.id === activePageId)
+    const reusesActiveDraft = isEmptyDraftPage(active)
+    addPage()
+    if (reusesActiveDraft) {
+      requestAnimationFrame(() => {
+        const target = document.querySelector(
+          '.ProseMirror, textarea[data-testid="markdown-source"], textarea.editor-source'
+        )
+        target?.focus()
+      })
+    }
+  }
+
   const openRowMenu = (e, page) => {
     e.stopPropagation()
     const rect = e.currentTarget.getBoundingClientRect()
-    const width = 224
-    const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))
-    const top = Math.min(rect.bottom + 4, window.innerHeight - 320)
+    const width = 176
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
+    const top = Math.min(rect.bottom + 4, window.innerHeight - 240)
     setMenu({ page, left, top: Math.max(8, top) })
   }
 
@@ -139,7 +149,7 @@ export default function Sidebar({
     }
     if (e.key === 'Enter') {
       e.preventDefault()
-      addPage()
+      handleNewPage()
       return
     }
     if ((e.key === 'Delete' || e.key === 'Backspace') && activePageId) {
@@ -270,7 +280,7 @@ export default function Sidebar({
             <button
               type="button"
               data-testid="new-page"
-              onClick={() => addPage()}
+              onClick={handleNewPage}
               className="group/new flex h-9 w-full items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2 text-left text-sm text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50 dark:hover:bg-zinc-800/60"
             >
               <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-blue-500 text-white">
@@ -280,7 +290,7 @@ export default function Sidebar({
             </button>
           </div>
 
-          {pages.length === 0 ? (
+          {!hasListedPages ? (
             <div>
               <div className="px-2 pb-1 text-xs text-zinc-400 dark:text-zinc-500">Pages</div>
               <p className="px-2 py-1 text-xs text-zinc-400 dark:text-zinc-500">

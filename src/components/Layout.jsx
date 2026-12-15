@@ -10,7 +10,7 @@ import AccountModal from './AccountModal'
 import ProfileModal from './ProfileModal'
 import ShareLinkControls from './ShareLinkControls'
 import { ConfirmDialog, PromptDialog } from './ConfirmDialog'
-import { useStore } from '../store/useStore'
+import { useStore, isEmptyDraftPage } from '../store/useStore'
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import { getTextStats } from '../lib/wordStats'
@@ -812,7 +812,7 @@ export default function Layout({ children }) {
               </button>
             ) : (
               <>
-                {activePage && isSidebarOpen && (
+                {activePage && isSidebarOpen && !isEmptyDraftPage(activePage) && (
                   <div className="relative hidden min-w-0 md:block">
                     <button
                       type="button"

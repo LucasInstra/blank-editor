@@ -27,6 +27,16 @@ const createPage = () => {
   }
 }
 
+/** Blank, untitled pages stay hidden until the user starts typing or renames them. */
+export function isEmptyDraftPage(page) {
+  if (!page) return false
+  return (
+    !page.isCustomTitle &&
+    !(page.title || '').trim() &&
+    !(page.content || '').trim()
+  )
+}
+
 const MAX_MODE_UNDO = 30
 
 const PageSchema = z
@@ -253,6 +263,20 @@ export const useStore = create(
         set((state) => ({ showFixedToolbar: !state.showFixedToolbar })),
 
       addPage: () => {
+        const state = get()
+        const existingDraft = state.pages.find(isEmptyDraftPage)
+        if (existingDraft) {
+          set({
+            activePageId: existingDraft.id,
+            previewMarkdown: false,
+            previewSnapshot: null,
+            selectedWordCount: 0,
+            selectedCharacterCount: 0,
+            modeSwitchPending: false,
+            modeSwitchPendingPageId: null,
+          })
+          return existingDraft.id
+        }
         const newPage = createPage()
         set((state) => ({
           pages: [newPage, ...state.pages],
@@ -261,6 +285,8 @@ export const useStore = create(
           previewSnapshot: null,
           selectedWordCount: 0,
           selectedCharacterCount: 0,
+          modeSwitchPending: false,
+          modeSwitchPendingPageId: null,
         }))
         return newPage.id
       },

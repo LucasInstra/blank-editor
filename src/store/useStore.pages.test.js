@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { normalizePersisted, useStore } from './useStore.js'
+import { isEmptyDraftPage, normalizePersisted, useStore } from './useStore.js'
 
 function page(id, overrides = {}) {
   return {
@@ -41,6 +41,37 @@ describe('page actions', () => {
     expect(useStore.getState().pages.map((p) => p.id)).toEqual(['c', 'a', 'b'])
     useStore.getState().reorderPages('a', 'b')
     expect(useStore.getState().pages.map((p) => p.id)).toEqual(['c', 'b', 'a'])
+  })
+
+  it('reuses a single hidden blank draft for New page', () => {
+    useStore.setState({
+      pages: [page('a', { title: 'A' })],
+      activePageId: 'a',
+    })
+    const firstId = useStore.getState().addPage()
+    const state1 = useStore.getState()
+    expect(state1.pages).toHaveLength(2)
+    expect(state1.activePageId).toBe(firstId)
+    expect(isEmptyDraftPage(state1.pages.find((p) => p.id === firstId))).toBe(true)
+
+    const secondId = useStore.getState().addPage()
+    const state2 = useStore.getState()
+    expect(secondId).toBe(firstId)
+    expect(state2.pages).toHaveLength(2)
+    expect(state2.activePageId).toBe(firstId)
+
+    useStore.getState().setActivePage('a')
+    const thirdId = useStore.getState().addPage()
+    expect(thirdId).toBe(firstId)
+    expect(useStore.getState().pages).toHaveLength(2)
+  })
+
+  it('shows a draft once it has content or a rename', () => {
+    const draft = page('d', { title: '', content: '', isCustomTitle: false })
+    expect(isEmptyDraftPage(draft)).toBe(true)
+    expect(isEmptyDraftPage({ ...draft, content: ' ' })).toBe(true)
+    expect(isEmptyDraftPage({ ...draft, content: 'x' })).toBe(false)
+    expect(isEmptyDraftPage({ ...draft, title: 'Renamed', isCustomTitle: true })).toBe(false)
   })
 
   it('renames with custom title and resumes auto titles when cleared', () => {
