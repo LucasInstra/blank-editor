@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import worker from '../src/index.js'
+import { onRequest as pagesApiHandler } from '../../functions/api/[[path]].js'
 import { createSqliteD1 } from './d1.sqlite.js'
 
 const APP_ORIGIN = 'http://localhost:5173'
@@ -133,6 +134,16 @@ describe('worker auth', () => {
     expect(me.data).toEqual({ user: null, authEnabled: true })
     const health = await api(env, '/api/health')
     expect(health.data).toEqual({ ok: true })
+  })
+
+  it('exposes the shared handler through the Pages Function entry', async () => {
+    const env = createEnv()
+    const response = await pagesApiHandler({
+      request: new Request(`${APP_ORIGIN}/api/health`, { method: 'GET' }),
+      env,
+    })
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toEqual({ ok: true })
   })
 
   it('completes GitHub OAuth, returns to a safe path and signs out', async () => {

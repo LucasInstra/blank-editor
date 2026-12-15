@@ -1,7 +1,7 @@
 {
   "name": "blank-editor",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.10.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,10 +9,10 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
-    "worker:dev": "wrangler dev",
-    "worker:db:local": "wrangler d1 migrations apply blank-editor --local --force",
-    "worker:deploy:db": "wrangler d1 migrations apply blank-editor --remote",
-    "worker:deploy": "npm run build && wrangler deploy"
+    "pages:dev": "wrangler pages dev dist --port 8787",
+    "pages:db:local": "wrangler d1 migrations apply blank-editor --local --force",
+    "pages:deploy:db": "wrangler d1 migrations apply blank-editor --remote",
+    "pages:deploy": "npm run build && wrangler pages deploy dist --project-name blankeditor"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.1.18",

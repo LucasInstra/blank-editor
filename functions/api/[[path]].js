@@ -1,0 +1,7 @@
+import worker from '../../worker/src/index.js'
+
+/**
+ * Cloudflare Pages Function catch-all for /api/*.
+ * Routes are handled by the same fetch handler covered by the Worker tests.
+ */
+export const onRequest = ({ request, env }) => worker.fetch(request, env)

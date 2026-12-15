@@ -1,7 +1,8 @@
 # Copy to .dev.vars for local development (never commit .dev.vars).
 # Create a GitHub OAuth App with callback URL:
-#   http://localhost:5173/api/auth/github/callback
+#   http://localhost:8787/api/auth/github/callback (Pages dev)
+#   http://localhost:5173/api/auth/github/callback (Vite dev proxying /api)
 GITHUB_CLIENT_ID=your_github_oauth_client_id
 GITHUB_CLIENT_SECRET=your_github_oauth_client_secret
 # Optional, defaults to the request origin:
-# APP_URL=http://localhost:5173
+# APP_URL=http://localhost:8787

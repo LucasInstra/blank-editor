@@ -1,0 +1,2 @@
+# Serve the SPA shell for public share links on Cloudflare Pages.
+/s/* / 200

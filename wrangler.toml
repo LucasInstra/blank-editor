@@ -1,27 +1,19 @@
-name = "blank-editor"
-main = "worker/src/index.js"
+# Cloudflare Pages project (https://blankeditor.pages.dev).
+# The Pages Functions entry in functions/api/[[path]].js serves /api/* using
+# the same handler as worker/src/index.js.
+name = "blankeditor"
 compatibility_date = "2026-12-01"
-workers_dev = true
+pages_build_output_dir = "./dist"
 
-# The Worker serves both the built SPA (dist/) and /api/*. Build first with
-# `npm run build`, then deploy with `npm run worker:deploy`.
-[assets]
-directory = "./dist"
-binding = "ASSETS"
-not_found_handling = "single-page-application"
-run_worker_first = ["/api/*"]
-
-# Create the database once with `npx wrangler d1 create blank-editor` and paste
-# the returned database_id here. The placeholder works for local development.
+# Same D1 database used by the previous Worker deployment; data is preserved.
 [[d1_databases]]
 binding = "DB"
 database_name = "blank-editor"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "de0829ce-a8b4-4811-8e25-8841fca95d87"
 migrations_dir = "worker/migrations"
 
-# Optional variables:
+# Optional overrides for a custom domain or a non-default origin:
 # [vars]
-# APP_URL = "https://your-worker.your-subdomain.workers.dev"
-# OAUTH_REDIRECT_URI = "https://your-worker.your-subdomain.workers.dev/api/auth/github/callback"
+# APP_URL = "https://your-domain.com"
 # ALLOWED_ORIGINS = ""
 # COOKIE_SECURE = "auto"

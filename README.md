@@ -1,6 +1,6 @@
 # Blank Editor
 
-A minimalist, distraction-free writing app for the browser. No accounts or servers required: just open the site and write. Pages and preferences are saved locally in your browser. Optionally, you can deploy the included Cloudflare Worker to add GitHub sign-in, multi-device sync and public share links on the free Workers + D1 plan.
+A minimalist, distraction-free writing app for the browser. No accounts or servers required: just open the site and write. Pages and preferences are saved locally in your browser. Optionally, you can deploy the included Cloudflare Pages project (`blankeditor.pages.dev`) to add GitHub sign-in, multi-device sync and public share links on the free Pages + Functions + D1 plan.
 
 ## Features
 
@@ -59,8 +59,8 @@ A minimalist, distraction-free writing app for the browser. No accounts or serve
 - html-to-image + jsPDF for image and PDF exports, JSZip for full-library export
 - canvas-confetti for goal celebrations
 - Lucide icons
-- Optional backend: Cloudflare Worker + D1 (SQLite), GitHub OAuth, same-origin API and static asset hosting
-- Vitest for unit tests (Worker routes are tested with an in-memory D1 adapter backed by `node:sqlite`)
+- Optional backend: Cloudflare Pages + Pages Functions (`functions/api/[[path]].js`) + D1 (SQLite), GitHub OAuth, same-origin API and static asset hosting
+- Vitest for unit tests (API routes are tested with an in-memory D1 adapter backed by `node:sqlite`)
 
 See [`docs/stack-comparison.md`](docs/stack-comparison.md) for the stack decisions
 taken from the blank.page study.
@@ -74,7 +74,7 @@ npm install
 npm run dev
 ```
 
-Open the URL printed by Vite (default `http://localhost:5173`). Without a Worker running, the app works fully offline in local-first mode and shows cloud sync as unavailable in Account.
+Open the URL printed by Vite (default `http://localhost:5173`). Without the Pages API running, the app works fully offline in local-first mode and shows cloud sync as unavailable in Account.
 
 ### Build
 
@@ -83,7 +83,7 @@ npm run build
 npm run preview
 ```
 
-The production site is generated in `dist/` and can be served by any static host. The Worker below can also serve `dist/` itself.
+The production site is generated in `dist/` and can be served by any static host. The Cloudflare Pages project below also serves `dist/` itself.
 
 ### Checks
 
@@ -94,9 +94,10 @@ npm run lint
 
 ## Cloud sync (optional)
 
-The backend lives in `worker/` and uses only Cloudflare's free Workers + D1 plan (no credit card required):
+The backend lives in `worker/` (shared handler) and `functions/api/[[path]].js` (Pages Function catch-all), and uses only Cloudflare's free Pages + Functions + D1 plan (no credit card required):
 
-- **Cloudflare Workers**: API routes and static asset hosting
+- **Cloudflare Pages**: static hosting for `dist/` at `https://blankeditor.pages.dev` and SPA fallback for `/s/*` via `public/_redirects`
+- **Pages Functions**: all `/api/*` routes handled by the same fetch handler tested in `worker/test/`
 - **D1**: SQLite database for users, sessions, pages/tombstones and public shares
 - **GitHub OAuth**: sign-in (no e-mail service needed)
 
@@ -104,8 +105,8 @@ Pages stay in IndexedDB. When signed in, the app pushes its library and merges t
 
 ### Deploy to your Cloudflare account
 
-1. Create a GitHub OAuth App. Set the homepage URL to your Worker URL and the authorization callback URL to `https://<your-worker>.workers.dev/api/auth/github/callback` (or your custom domain).
-2. Create the D1 database and copy the returned `database_id` into `wrangler.toml`:
+1. Create a GitHub OAuth App with homepage `https://blankeditor.pages.dev` and authorization callback URL `https://blankeditor.pages.dev/api/auth/github/callback` (or your custom domain).
+2. Create the D1 database (once) and copy the returned `database_id` into `wrangler.toml`:
 
    ```bash
    npx wrangler d1 create blank-editor
@@ -114,38 +115,48 @@ Pages stay in IndexedDB. When signed in, the app pushes its library and merges t
 3. Apply the migration to the remote database:
 
    ```bash
-   npm run worker:deploy:db
+   npm run pages:deploy:db
    ```
 
-4. Store the OAuth credentials as Worker secrets:
+4. Create the Pages project (once). The project name `blankeditor` gives the `https://blankeditor.pages.dev` address:
 
    ```bash
-   npx wrangler secret put GITHUB_CLIENT_ID
-   npx wrangler secret put GITHUB_CLIENT_SECRET
+   npx wrangler pages project create blankeditor --production-branch main
    ```
 
-5. Build and deploy (the Worker serves `dist/` and `/api/*`):
+5. Store the OAuth credentials as Pages secrets before deploying, so the first production deployment already has them:
 
    ```bash
-   npm run worker:deploy
+   npx wrangler pages secret put GITHUB_CLIENT_ID --project-name blankeditor
+   npx wrangler pages secret put GITHUB_CLIENT_SECRET --project-name blankeditor
    ```
+
+6. Build and deploy:
+
+   ```bash
+   npm run pages:deploy
+   ```
+
+7. Open `https://blankeditor.pages.dev`, go to Account and sign in with GitHub.
+
+If you are migrating from the earlier `workers.dev` deployment, the D1 database (`blank-editor`) stays the same and keeps its data; update the GitHub OAuth callback URL to the Pages domain, and optionally delete the old Worker with `npx wrangler delete blank-editor`. Local browser data is tied to the origin, so sync/export notes from the old URL before switching.
 
 Optional variables in `wrangler.toml`: `APP_URL` (canonical origin for OAuth redirects when behind a custom domain), `OAUTH_REDIRECT_URI`, `ALLOWED_ORIGINS` and `COOKIE_SECURE`.
 
 ### Local development
 
-1. Copy `.dev.vars.example` to `.dev.vars` and fill in your GitHub OAuth credentials. For local sign-in, the GitHub OAuth App callback URL can be `http://localhost:5173/api/auth/github/callback` (Vite dev server proxying `/api`) or `http://localhost:8787/api/auth/github/callback` (Worker serving the built app).
+1. Copy `.dev.vars.example` to `.dev.vars` and fill in your GitHub OAuth credentials. For local sign-in, the GitHub OAuth App callback URL can be `http://localhost:5173/api/auth/github/callback` (Vite dev server proxying `/api`) or `http://localhost:8787/api/auth/github/callback` (Pages dev serving the built app).
 2. Apply the local D1 migration:
 
    ```bash
-   npm run worker:db:local
+   npm run pages:db:local
    ```
 
-3. Start the Worker on port `8787`:
+3. Start Pages dev on port `8787`:
 
    ```bash
    npm run build
-   npm run worker:dev
+   npm run pages:dev
    ```
 
    Open `http://localhost:8787` to use the built app with the API, or run `npm run dev` in another terminal and use `http://localhost:5173` (Vite proxies `/api` to port `8787`).
