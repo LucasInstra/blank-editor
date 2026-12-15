@@ -2,6 +2,16 @@
   "name": "blank-editor",
   "private": true,
   "version": "0.21.1",
+  "description": "Padly - a minimalist, local-first writing app for the browser with optional cloud sync and share links.",
+  "license": "MIT",
+  "homepage": "https://padly.pages.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LucasInstra/blank-editor.git"
+  },
+  "bugs": {
+    "url": "https://github.com/LucasInstra/blank-editor/issues"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
