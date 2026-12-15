@@ -190,6 +190,7 @@ const ImageMoveDrag = Extension.create({
                 currentOffset = Math.min(1, Math.max(0, startOffset + dx / free))
                 container.style.justifyContent = 'flex-start'
                 wrapper.style.marginLeft = `${Math.round(free * currentOffset)}px`
+                window.dispatchEvent(new CustomEvent('blank:image-drag'))
                 if (moveEvent.cancelable) moveEvent.preventDefault()
               }
               const onUp = () => {

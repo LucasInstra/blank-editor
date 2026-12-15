@@ -120,6 +120,7 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
     const onScrollOrResize = () => updateLayout()
     window.addEventListener('scroll', onScrollOrResize, true)
     window.addEventListener('resize', onScrollOrResize)
+    window.addEventListener('blank:image-drag', onScrollOrResize)
     editor.on('transaction', onScrollOrResize)
     editor.on('update', onScrollOrResize)
     let observer = null
@@ -131,6 +132,7 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
       cancelAnimationFrame(frame)
       window.removeEventListener('scroll', onScrollOrResize, true)
       window.removeEventListener('resize', onScrollOrResize)
+      window.removeEventListener('blank:image-drag', onScrollOrResize)
       editor.off('transaction', onScrollOrResize)
       editor.off('update', onScrollOrResize)
       observer?.disconnect()
