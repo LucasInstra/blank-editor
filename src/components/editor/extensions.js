@@ -175,39 +175,130 @@ const ImageMoveDrag = Extension.create({
               const previousUserSelect = view.dom.style.userSelect
               view.dom.style.userSelect = 'none'
               selectImage()
+              const from = hit.pos
+              const nodeSize = hit.node.nodeSize
               const startX = event.clientX
+              const startY = event.clientY
               const startOffset = normalizeImageOffset(hit.node.attrs.offset)
               const imageWidth = hit.img.offsetWidth || wrapper.offsetWidth
               const free = Math.max(0, container.clientWidth - imageWidth)
-              let moved = false
+              let mode = null
               let currentOffset = startOffset
+              let verticalTarget = null
+              let dropLine = null
+
+              const setDropLine = (y) => {
+                if (y == null) {
+                  if (dropLine) dropLine.style.display = 'none'
+                  return
+                }
+                if (!dropLine) {
+                  dropLine = document.createElement('div')
+                  dropLine.setAttribute('data-image-drop-line', 'true')
+                  dropLine.style.cssText =
+                    'position:fixed;height:3px;border-radius:9999px;background:#3b82f6;box-shadow:0 0 0 1px rgba(255,255,255,.75);z-index:70;pointer-events:none;'
+                  document.body.appendChild(dropLine)
+                }
+                const editorRect = view.dom.getBoundingClientRect()
+                dropLine.style.display = 'block'
+                dropLine.style.left = `${editorRect.left}px`
+                dropLine.style.width = `${editorRect.width}px`
+                dropLine.style.top = `${Math.round(y - 1)}px`
+              }
+
+              const computeVerticalTarget = (clientY) => {
+                const draggedRect = container.getBoundingClientRect()
+                if (clientY >= draggedRect.top && clientY <= draggedRect.bottom) {
+                  return { targetPos: from, lineY: null }
+                }
+                const blocks = []
+                view.state.doc.forEach((child, offset) => {
+                  const dom = view.nodeDOM(offset)
+                  const rect = dom?.getBoundingClientRect?.()
+                  if (rect && rect.height > 0) {
+                    blocks.push({
+                      offset,
+                      end: offset + child.nodeSize,
+                      rect,
+                      dragged: offset === from,
+                    })
+                  }
+                })
+                let targetPos = null
+                let lineY = null
+                for (const block of blocks) {
+                  if (block.dragged) continue
+                  if (clientY < block.rect.top + block.rect.height / 2) {
+                    targetPos = block.offset
+                    lineY = block.rect.top
+                    break
+                  }
+                  targetPos = block.end
+                  lineY = block.rect.bottom
+                }
+                return { targetPos, lineY }
+              }
+
               const onMove = (moveEvent) => {
                 const dx = moveEvent.clientX - startX
-                if (!moved && Math.abs(dx) < 3) return
-                moved = true
-                lastClick = null
-                if (free <= 0) return
-                currentOffset = Math.min(1, Math.max(0, startOffset + dx / free))
-                container.style.justifyContent = 'flex-start'
-                wrapper.style.marginLeft = `${Math.round(free * currentOffset)}px`
-                window.dispatchEvent(new CustomEvent('blank:image-drag'))
+                const dy = moveEvent.clientY - startY
+                if (!mode) {
+                  const distance = Math.max(Math.abs(dx), Math.abs(dy))
+                  if (distance < 4) return
+                  mode = Math.abs(dy) > Math.abs(dx) ? 'vertical' : 'horizontal'
+                  lastClick = null
+                }
+                if (mode === 'horizontal') {
+                  if (free > 0) {
+                    currentOffset = Math.min(1, Math.max(0, startOffset + dx / free))
+                    container.style.justifyContent = 'flex-start'
+                    wrapper.style.marginLeft = `${Math.round(free * currentOffset)}px`
+                    window.dispatchEvent(new CustomEvent('blank:image-drag'))
+                  }
+                } else {
+                  container.style.opacity = '0.45'
+                  const target = computeVerticalTarget(moveEvent.clientY)
+                  verticalTarget = target
+                  setDropLine(target?.lineY ?? null)
+                }
                 if (moveEvent.cancelable) moveEvent.preventDefault()
               }
+
               const onUp = () => {
                 window.removeEventListener('mousemove', onMove)
                 window.removeEventListener('mouseup', onUp)
                 view.dom.style.userSelect = previousUserSelect
-                if (!moved) return
-                const offset = Math.round(currentOffset * 100) / 100
-                if (Math.abs(offset - startOffset) < 0.005) return
-                const nodeNow = view.state.doc.nodeAt(hit.pos)
+                if (dropLine) {
+                  dropLine.remove()
+                  dropLine = null
+                }
+                if (!mode) return
+                if (mode === 'horizontal') {
+                  const offset = Math.round(currentOffset * 100) / 100
+                  if (Math.abs(offset - startOffset) < 0.005) return
+                  const nodeNow = view.state.doc.nodeAt(from)
+                  if (!nodeNow || nodeNow.type.name !== 'image') return
+                  view.dispatch(
+                    view.state.tr.setNodeMarkup(from, undefined, {
+                      ...nodeNow.attrs,
+                      offset,
+                    })
+                  )
+                  return
+                }
+                container.style.opacity = ''
+                const targetPos = verticalTarget?.targetPos
+                if (targetPos == null || targetPos === from || targetPos === from + nodeSize) {
+                  return
+                }
+                const nodeNow = view.state.doc.nodeAt(from)
                 if (!nodeNow || nodeNow.type.name !== 'image') return
-                view.dispatch(
-                  view.state.tr.setNodeMarkup(hit.pos, undefined, {
-                    ...nodeNow.attrs,
-                    offset,
-                  })
-                )
+                const size = nodeNow.nodeSize
+                const adjusted = targetPos > from ? targetPos - size : targetPos
+                const tr = view.state.tr.delete(from, from + size).insert(adjusted, nodeNow)
+                tr.setSelection(NodeSelection.create(tr.doc, adjusted))
+                view.dispatch(tr)
+                view.focus()
               }
               window.addEventListener('mousemove', onMove)
               window.addEventListener('mouseup', onUp)
