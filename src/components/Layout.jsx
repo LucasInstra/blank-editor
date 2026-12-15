@@ -45,10 +45,10 @@ function isEditableTarget(target) {
 }
 
 const headerButton =
-  'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition-[color,background-color,opacity] duration-300 hover:bg-zinc-200/60 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 dark:text-zinc-300 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-50'
+  'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition-[color,background-color,opacity,transform] duration-300 hover:bg-zinc-200/60 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 dark:text-zinc-300 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-50'
 
 const headerTextButton =
-  'flex h-8 shrink-0 items-center gap-2 rounded-lg px-2 text-sm font-medium text-zinc-600 transition-[color,background-color,opacity] duration-300 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-50'
+  'flex h-8 min-w-0 shrink-0 items-center gap-2 overflow-hidden whitespace-nowrap rounded-lg text-sm font-medium text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 dark:text-zinc-200 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-50'
 
 const popoverMenu =
   'absolute right-0 top-full z-50 mt-2 max-h-[calc(100dvh-4rem)] w-56 overflow-y-auto overscroll-contain rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900'
@@ -751,6 +751,8 @@ export default function Layout({ children }) {
     !hasSeenWelcome && !isFocusMode && 'xl:pr-[482px]'
   )
 
+  const collapseShare = chromeHidden && !isPreviewing
+
   return (
     <div className="flex min-h-screen bg-[#fbfaf8] font-sans text-zinc-900 antialiased dark:bg-zinc-900 dark:text-zinc-100">
       {!isFocusMode && !isPreviewing && (
@@ -768,7 +770,7 @@ export default function Layout({ children }) {
             'fixed left-2.5 top-1.5 z-[55] md:top-[6px]',
             headerButton,
             chromeHidden
-              ? 'opacity-70 hover:opacity-100 focus-visible:opacity-100'
+              ? 'opacity-[0.85] hover:opacity-100 focus-visible:opacity-100'
               : 'opacity-100'
           )}
         >
@@ -802,7 +804,7 @@ export default function Layout({ children }) {
               'sticky top-0 z-[52] flex h-12 shrink-0 select-none items-center gap-1 bg-[#fbfaf8]/85 px-2.5 backdrop-blur-sm transition-opacity duration-300 dark:bg-zinc-900/85',
               chromeHidden &&
                 !isPreviewing &&
-                'opacity-55 hover:opacity-100 focus-within:opacity-100'
+                'opacity-80 hover:opacity-100 focus-within:opacity-100'
             )}
           >
             {isPreviewing ? (
@@ -879,6 +881,19 @@ export default function Layout({ children }) {
                   title={`${tip('Share', '⌘⇧S', 'Ctrl+Shift+S')}`}
                   onClick={toggleShareMenu}
                   className={headerTextButton}
+                  style={{
+                    maxWidth: collapseShare ? 0 : 100,
+                    paddingLeft: collapseShare ? 0 : 8,
+                    paddingRight: collapseShare ? 0 : 8,
+                    opacity: collapseShare ? 0 : 1,
+                    transform: collapseShare
+                      ? 'translateX(20px) scale(0.55)'
+                      : 'translateX(0) scale(1)',
+                    transformOrigin: 'right center',
+                    pointerEvents: collapseShare ? 'none' : 'auto',
+                    transition:
+                      'max-width 420ms cubic-bezier(0.22,1,0.36,1), padding-left 420ms cubic-bezier(0.22,1,0.36,1), padding-right 420ms cubic-bezier(0.22,1,0.36,1), opacity 220ms ease, transform 420ms cubic-bezier(0.22,1,0.36,1)',
+                  }}
                 >
                   <Share size={16} strokeWidth={1.9} />
                   <span>Share</span>
@@ -896,6 +911,10 @@ export default function Layout({ children }) {
                   }}
                   className={clsx(
                     headerButton,
+                    'relative z-10',
+                    collapseShare &&
+                      !showMoreMenu &&
+                      'scale-[1.08] bg-zinc-200/60 dark:bg-zinc-800/80',
                     showMoreMenu &&
                       'bg-zinc-200/70 text-zinc-900 dark:bg-zinc-800/70 dark:text-zinc-50'
                   )}
