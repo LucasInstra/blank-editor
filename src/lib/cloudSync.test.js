@@ -1,0 +1,140 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { probeCloud, syncNow } from './cloudSync.js'
+import { useStore } from '../store/useStore.js'
+
+function page(id, overrides = {}) {
+  return {
+    id,
+    title: id,
+    content: '',
+    updatedAt: 1,
+    modifiedAt: 1,
+    createdAt: 1,
+    pinnedAt: null,
+    isCustomTitle: false,
+    goalType: null,
+    goalValue: null,
+    ...overrides,
+  }
+}
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+function resetStore(overrides = {}) {
+  useStore.setState({
+    pages: [page('a', { content: 'local', updatedAt: 100, modifiedAt: 100 })],
+    activePageId: 'a',
+    deletedPages: {},
+    pageSnapshots: {},
+    externalContentVersion: 0,
+    cloudAvailable: true,
+    authEnabled: true,
+    accountUser: { id: 'u1', login: 'octocat', name: 'Octo', avatarUrl: '' },
+    syncStatus: 'idle',
+    syncError: null,
+    lastSyncedAt: null,
+    ...overrides,
+  })
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  resetStore()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.clearAllTimers()
+  vi.useRealTimers()
+})
+
+describe('cloudSync', () => {
+  it('pushes the library and applies the merged server response', async () => {
+    useStore.setState({
+      pages: [
+        page('a', { content: 'local', updatedAt: 100, modifiedAt: 100 }),
+        page('old', { updatedAt: 10, modifiedAt: 10 }),
+      ],
+    })
+    const fetchMock = vi.fn(async (url, init) => {
+      expect(url).toBe('/api/sync')
+      expect(init.method).toBe('POST')
+      expect(init.credentials).toBe('include')
+      const body = JSON.parse(init.body)
+      expect(body.pages.map((p) => p.id)).toEqual(['a', 'old'])
+      expect(body.deleted).toEqual([])
+      return jsonResponse({
+        pages: [
+          page('a', { content: 'remote newer', updatedAt: 200, modifiedAt: 200 }),
+          page('b', { content: 'remote only', updatedAt: 150, modifiedAt: 150 }),
+        ],
+        deleted: [{ id: 'old', deletedAt: 120 }],
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await syncNow({ force: true })
+    expect(result.ok).toBe(true)
+    const state = useStore.getState()
+    expect(state.pages.map((p) => p.id)).toEqual(['a', 'b'])
+    expect(state.pages.find((p) => p.id === 'a').content).toBe('remote newer')
+    expect(state.deletedPages.old).toBe(120)
+    expect(state.syncStatus).toBe('synced')
+    expect(state.lastSyncedAt).toBeTypeOf('number')
+  })
+
+  it('clears the session when the server answers 401', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ error: 'Sign in required' }, 401))
+    )
+    const result = await syncNow({ force: true })
+    expect(result.ok).toBe(false)
+    expect(useStore.getState().accountUser).toBeNull()
+    expect(useStore.getState().syncStatus).toBe('idle')
+  })
+
+  it('reports offline when the network request fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch')
+      })
+    )
+    const result = await syncNow({ force: true })
+    expect(result.ok).toBe(false)
+    expect(useStore.getState().syncStatus).toBe('offline')
+    expect(useStore.getState().syncError).toBeTruthy()
+  })
+
+  it('probes the backend and marks cloud unavailable when it is missing', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ user: null, authEnabled: true }))
+    )
+    await probeCloud()
+    expect(useStore.getState().cloudAvailable).toBe(true)
+    expect(useStore.getState().authEnabled).toBe(true)
+    expect(useStore.getState().accountUser).toBeNull()
+
+    vi.unstubAllGlobals()
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: 'Not found' }, 404)))
+    await probeCloud()
+    expect(useStore.getState().cloudAvailable).toBe(false)
+    expect(useStore.getState().authEnabled).toBe(false)
+  })
+
+  it('skips syncing while signed out', async () => {
+    resetStore({ accountUser: null })
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await syncNow({ force: true })
+    expect(result.skipped).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})

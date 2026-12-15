@@ -8,6 +8,7 @@ import Counter from './Counter'
 import PageMenu from './PageMenu'
 import AccountModal from './AccountModal'
 import ProfileModal from './ProfileModal'
+import ShareLinkControls from './ShareLinkControls'
 import { ConfirmDialog, PromptDialog } from './ConfirmDialog'
 import { useStore } from '../store/useStore'
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react'
@@ -931,6 +932,16 @@ export default function Layout({ children }) {
                       >
                         Download HTML
                       </button>
+                      {activePage && (
+                        <ShareLinkControls
+                          page={activePage}
+                          onToast={showToast}
+                          onOpenAccount={() => {
+                            setShowShareMenu(false)
+                            setShowAccountModal(true)
+                          }}
+                        />
+                      )}
                     </div>
                   </>
                 )}

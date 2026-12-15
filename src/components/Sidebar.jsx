@@ -29,6 +29,7 @@ export default function Sidebar({
   const toggleSidebar = useStore((s) => s.toggleSidebar)
   const profileName = useStore((s) => s.profileName)
   const profileAvatar = useStore((s) => s.profileAvatar)
+  const accountUser = useStore((s) => s.accountUser)
 
   const [editingPageId, setEditingPageId] = useState(null)
   const [editTitle, setEditTitle] = useState('')
@@ -92,7 +93,9 @@ export default function Sidebar({
 
   if (!isSidebarOpen) return null
 
-  const displayName = profileName.trim() || 'Local'
+  const displayName =
+    profileName.trim() || accountUser?.name?.trim() || accountUser?.login || 'Local'
+  const displayAvatar = profileAvatar || accountUser?.avatarUrl || null
 
   const startEditing = (page) => {
     setEditingPageId(page.id)
@@ -352,10 +355,11 @@ export default function Sidebar({
               onClick={() => setAccountMenu((v) => !v)}
               className="flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-1 text-left text-sm text-zinc-700 transition-colors hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800/60"
             >
-              {profileAvatar ? (
+              {displayAvatar ? (
                 <img
-                  src={profileAvatar}
+                  src={displayAvatar}
                   alt=""
+                  referrerPolicy="no-referrer"
                   className="h-[22px] w-[22px] shrink-0 rounded-md object-cover"
                 />
               ) : (

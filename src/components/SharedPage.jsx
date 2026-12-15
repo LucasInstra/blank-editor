@@ -1,0 +1,119 @@
+import { useEffect, useState } from 'react'
+import { ArrowLeft } from 'lucide-react'
+import { CloudApiError, getPublicShare } from '../lib/cloudApi'
+import { markdownToSafeHtml, titleFromMarkdown } from '../lib/markdown'
+
+function useSystemTheme() {
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => document.documentElement.classList.toggle('dark', media.matches)
+    apply()
+    media.addEventListener?.('change', apply)
+    return () => media.removeEventListener?.('change', apply)
+  }, [])
+}
+
+export default function SharedPage({ slug }) {
+  const [state, setState] = useState({ status: 'loading', share: null })
+  useSystemTheme()
+
+  useEffect(() => {
+    let cancelled = false
+    getPublicShare(slug)
+      .then((data) => {
+        if (cancelled) return
+        const share = data?.share || null
+        setState({ status: share ? 'ready' : 'missing', share })
+        const title = share
+          ? share.title?.trim() || titleFromMarkdown(share.content || '').trim()
+          : ''
+        document.title = title || 'Blank Editor'
+        const icon = document.getElementById('app-favicon')
+        if (icon) icon.setAttribute('href', title ? '/favicon-filled.svg' : '/favicon.svg')
+      })
+      .catch((err) => {
+        if (cancelled) return
+        const missing = err instanceof CloudApiError && err.status === 404
+        setState({ status: missing ? 'missing' : 'error', share: null })
+        document.title = 'Blank Editor'
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [slug])
+
+  if (state.status === 'loading') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#fbfaf8] text-sm text-zinc-400 dark:bg-zinc-900">
+        Loading…
+      </div>
+    )
+  }
+
+  if (state.status !== 'ready' || !state.share) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#fbfaf8] px-6 text-center dark:bg-zinc-900">
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          {state.status === 'missing'
+            ? 'This note is not available. It may have been unpublished.'
+            : 'Could not load this note. Try again in a moment.'}
+        </p>
+        <a
+          href="/"
+          className="inline-flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+        >
+          <ArrowLeft size={15} />
+          Blank Editor
+        </a>
+      </div>
+    )
+  }
+
+  const title =
+    state.share.title?.trim() || titleFromMarkdown(state.share.content || '').trim()
+  const html = markdownToSafeHtml(state.share.content || '')
+  const updatedLabel = state.share.updatedAt
+    ? new Date(state.share.updatedAt).toLocaleDateString()
+    : ''
+
+  return (
+    <div className="min-h-screen bg-[#fbfaf8] text-zinc-800 antialiased dark:bg-zinc-900 dark:text-zinc-200">
+      <main className="mx-auto w-full max-w-[820px] px-6 pb-24 pt-12 sm:px-8 sm:pt-20">
+        <header className="mb-10 flex items-center justify-between gap-4">
+          <a
+            href="/"
+            className="inline-flex items-center gap-2 text-sm font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+          >
+            <ArrowLeft size={15} />
+            Blank Editor
+          </a>
+          {updatedLabel && (
+            <span className="text-xs text-zinc-400 dark:text-zinc-500">{updatedLabel}</span>
+          )}
+        </header>
+        {title && (
+          <h1 className="mb-8 text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+            {title}
+          </h1>
+        )}
+        {html ? (
+          <article
+            className="prose-editor preview-content"
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
+        ) : (
+          <p className="text-zinc-400 dark:text-zinc-500">This note is empty.</p>
+        )}
+        <footer className="mt-16 border-t border-zinc-200 pt-6 dark:border-zinc-800">
+          <a
+            href="/"
+            className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
+          >
+            Write in Blank Editor
+          </a>
+        </footer>
+      </main>
+    </div>
+  )
+}

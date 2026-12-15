@@ -185,6 +185,27 @@ describe('page actions', () => {
     expect(merged.activePageId).toBe('a')
   })
 
+  it('drops local pages removed by another tab through persisted tombstones', () => {
+    const options = useStore.persist.getOptions()
+    const current = {
+      ...useStore.getState(),
+      activePageId: 'b',
+      deletedPages: {},
+      pages: [page('a', { updatedAt: 10 }), page('b', { updatedAt: 10 })],
+    }
+    const merged = options.merge(
+      {
+        pages: [page('b', { updatedAt: 10 })],
+        deletedPages: { a: 20 },
+        activePageId: 'b',
+      },
+      current
+    )
+    expect(merged.pages.map((p) => p.id)).toEqual(['b'])
+    expect(merged.deletedPages).toEqual({ a: 20 })
+    expect(merged.activePageId).toBe('b')
+  })
+
   it('drops malformed snapshots and falls back from an invalid active page', () => {
     const normalized = normalizePersisted({
       pages: [page('a'), page('b')],

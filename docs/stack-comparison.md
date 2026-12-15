@@ -13,8 +13,8 @@ no-backend app.
 | Persistence | `localStorage` (entire library, snapshots and base64 images) | IndexedDB `EventSync` + lightweight `localStorage` prefs | Port **IndexedDB** with `idb`, coalesced writes, legacy migration and `localStorage` fallback. |
 | Multi-tab sync | None | `BroadcastChannel` per user | Port **BroadcastChannel** tab sync with debounced writes and no write loops. |
 | Markdown to HTML | Boot a hidden TipTap `Editor` per preview/HTML export | `marked` | Port **marked + DOMPurify** (faster, no editor boot, sanitized HTML). DOMPurify is an addition beyond both. |
-| Sync backend | None | REST operations + SSE + IndexedDB | Not applicable without a server; local-first remains. |
-| Auth / billing / sharing | None | OTP e-mail, Stripe, public links, profiles | Out of scope for a backend-less app. |
+| Sync backend | None | REST operations + SSE + IndexedDB | Added an optional local-first sync backend on **Cloudflare Workers + D1** (free plan, no card): GitHub OAuth, per-page last-write-wins merge with `modifiedAt` and tombstones, debounced push/pull. Local-only remains the default. |
+| Auth / billing / sharing | None | OTP e-mail, Stripe, public links, profiles | Added **GitHub OAuth** sessions (HttpOnly cookies, hashed tokens) and public read-only share links (`/s/:slug`) with update/unpublish; billing and e-mail OTP remain out of scope. |
 | AI / dictation | None | OpenRouter/Claude, Deepgram | Out of scope (requires API keys and a server proxy). |
 | Validation | Hand-written normalization | Zod schemas | Ported **Zod 4** (`PageSchema`) for persisted page validation. |
 | Toasts/menus/dialogs | Custom components with a shared Escape stack and modal focus trap | Radix UI / Sonner style primitives | Deferred: Escape layering and modal focus/restore are handled by `escapeStack.js` and `useModalFocus.js`; revisit Radix if a full menu a11y audit requires it. |
@@ -33,9 +33,10 @@ no-backend app.
 - Unit tests: `src/lib/persistStorage.test.js` (localStorage fallback),
   `src/lib/persistStorage.idb.test.js` (fake-indexeddb: legacy migration, write
   coalescing, fallback precedence, lifecycle copy, corrupt JSON, BroadcastChannel),
-  `src/lib/markdown.test.js` (marked rendering + DOMPurify sanitization) and
+  `src/lib/markdown.test.js` (marked rendering + DOMPurify sanitization),
   `src/store/useStore.pages.test.js` (Zod normalization, merge preserving the tab's
-  active page).
+  active page) and `worker/test/worker.test.js` (OAuth callback, sync merge and
+  tombstones, user isolation, public share CRUD against SQLite via `node:sqlite`).
 - Browser smoke checks (headless Chrome): IndexedDB payload, reload restore, legacy
   `localStorage` migration, two-tab BroadcastChannel sync, marked preview rendering,
   HTML sanitization, and bundle chunk sizes from `npm run build`.

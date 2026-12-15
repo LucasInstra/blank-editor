@@ -1,16 +1,24 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import Layout from './components/Layout'
+import SharedPage from './components/SharedPage'
 import { useStore } from './store/useStore'
 import {
   ignorePendingForNextRead,
   subscribeToExternalWrites,
   suppressNextWriteAnnounce,
 } from './lib/persistStorage'
+import { initCloudSync } from './lib/cloudSync'
 
 // The TipTap editor is the largest dependency; load it after the shell paints.
 const Editor = lazy(() => import('./components/Editor'))
 
-function App() {
+function getSharedSlug() {
+  if (typeof window === 'undefined') return null
+  const match = /^\/s\/([A-Za-z0-9_-]{1,64})\/?$/.exec(window.location.pathname)
+  return match ? match[1] : null
+}
+
+function EditorApp() {
   const [ready, setReady] = useState(() => useStore.persist.hasHydrated())
   const [syncVersion, setSyncVersion] = useState(0)
 
@@ -52,6 +60,12 @@ function App() {
     })
   }, [ready])
 
+  // Probe the optional cloud backend and start debounced sync when signed in.
+  useEffect(() => {
+    if (!ready) return undefined
+    return initCloudSync()
+  }, [ready])
+
   if (!ready) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#fbfaf8] text-sm text-zinc-400 dark:bg-zinc-900">
@@ -67,6 +81,12 @@ function App() {
       </Suspense>
     </Layout>
   )
+}
+
+function App() {
+  const sharedSlug = getSharedSlug()
+  if (sharedSlug) return <SharedPage slug={sharedSlug} />
+  return <EditorApp />
 }
 
 export default App

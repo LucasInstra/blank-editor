@@ -9,18 +9,23 @@ import {
 } from '../lib/pageHistory'
 import { idbStorage } from '../lib/persistStorage'
 import { titleFromMarkdown } from '../lib/markdown'
+import { mergeLibraries } from '../../shared/libraryMerge.js'
 
-const createPage = () => ({
-  id: nanoid(10),
-  title: '',
-  content: '',
-  updatedAt: Date.now(),
-  createdAt: Date.now(),
-  pinnedAt: null,
-  isCustomTitle: false,
-  goalType: null,
-  goalValue: null,
-})
+const createPage = () => {
+  const now = Date.now()
+  return {
+    id: nanoid(10),
+    title: '',
+    content: '',
+    updatedAt: now,
+    modifiedAt: now,
+    createdAt: now,
+    pinnedAt: null,
+    isCustomTitle: false,
+    goalType: null,
+    goalValue: null,
+  }
+}
 
 const MAX_MODE_UNDO = 30
 
@@ -30,6 +35,7 @@ const PageSchema = z
     title: z.string().catch(''),
     content: z.string().catch(''),
     updatedAt: z.number().finite().catch(0),
+    modifiedAt: z.number().finite().optional().catch(undefined),
     createdAt: z.number().finite().nullable().catch(null),
     pinnedAt: z.number().finite().nullable().catch(null),
     isCustomTitle: z.boolean().catch(false),
@@ -45,14 +51,26 @@ function normalizePage(page) {
   const data = parsed.data
   const now = Date.now()
   const hasGoal = Boolean(data.goalType && data.goalValue)
+  const updatedAt = data.updatedAt || data.createdAt || now
   return {
     ...data,
     createdAt: data.createdAt ?? data.updatedAt ?? now,
-    updatedAt: data.updatedAt || data.createdAt || now,
+    updatedAt,
+    modifiedAt: data.modifiedAt || updatedAt,
     pinnedAt: data.pinnedAt ?? null,
     goalType: hasGoal ? data.goalType : null,
     goalValue: hasGoal ? data.goalValue : null,
   }
+}
+
+function normalizeDeletedPages(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const result = {}
+  for (const [id, value] of Object.entries(raw)) {
+    const ts = Number(value)
+    if (typeof id === 'string' && id && Number.isFinite(ts) && ts > 0) result[id] = ts
+  }
+  return result
 }
 
 const SnapshotSchema = z
@@ -84,6 +102,7 @@ export function normalizePersisted(persisted) {
   if (!persisted || typeof persisted !== 'object') return persisted
   const normalized = {
     ...persisted,
+    deletedPages: normalizeDeletedPages(persisted.deletedPages),
     pageSnapshots: normalizeSnapshots(persisted.pageSnapshots),
     counterMode: persisted.counterMode === 'characters' ? 'characters' : 'words',
   }
@@ -98,18 +117,14 @@ export function normalizePersisted(persisted) {
   return normalized
 }
 
-/** Per-page merge for cross-tab sync: newer updatedAt wins, local-only pages survive. */
-function mergePageLists(localPages, remotePages) {
-  const localById = new Map((localPages || []).map((p) => [p.id, p]))
-  const remoteIds = new Set(remotePages.map((p) => p.id))
-  const merged = remotePages.map((remote) => {
-    const local = localById.get(remote.id)
-    return local && (local.updatedAt || 0) > (remote.updatedAt || 0) ? local : remote
+/** Per-page merge for cross-tab sync: newest wins, tombstones remove old pages. */
+function mergePageLists(localPages, remotePages, localDeleted, remoteDeleted) {
+  return mergeLibraries({
+    localPages: localPages || [],
+    localDeleted: localDeleted || {},
+    remotePages: remotePages || [],
+    remoteDeleted: remoteDeleted || {},
   })
-  for (const local of localPages || []) {
-    if (!remoteIds.has(local.id)) merged.push(local)
-  }
-  return merged
 }
 
 export const useStore = create(
@@ -118,7 +133,16 @@ export const useStore = create(
       pages: [],
       activePageId: null,
       pageSnapshots: {},
+      deletedPages: {},
       externalContentVersion: 0,
+
+      // Cloud sync state (session-only; pages/deletedPages are persisted)
+      cloudAvailable: false,
+      authEnabled: false,
+      accountUser: null,
+      syncStatus: 'idle',
+      syncError: null,
+      lastSyncedAt: null,
 
       // Session-only mode-switch undo (not persisted)
       modeUndoStack: [],
@@ -246,6 +270,7 @@ export const useStore = create(
           content: content || '',
           createdAt: now,
           updatedAt: now,
+          modifiedAt: now,
           isCustomTitle: true,
         }
         set((state) => ({
@@ -260,6 +285,9 @@ export const useStore = create(
 
       deletePage: (id) =>
         set((state) => {
+          const removed = state.pages.some((p) => p.id === id)
+          if (!removed) return {}
+          const now = Date.now()
           const newPages = state.pages.filter((p) => p.id !== id)
           let newActiveId = state.activePageId
           if (id === state.activePageId) {
@@ -272,6 +300,7 @@ export const useStore = create(
           return {
             pages: newPages,
             activePageId: newActiveId,
+            deletedPages: { ...state.deletedPages, [id]: now },
             pageSnapshots: restSnaps,
             modeUndoStack: state.modeUndoStack.filter((e) => e.pageId !== id),
             modeRedoStack: state.modeRedoStack.filter((e) => e.pageId !== id),
@@ -288,18 +317,24 @@ export const useStore = create(
 
       deleteAllPages: () => {
         const newPage = createPage()
-        set({
-          pages: [newPage],
-          activePageId: newPage.id,
-          pageSnapshots: {},
-          modeUndoStack: [],
-          modeRedoStack: [],
-          modeSwitchPending: false,
-          modeSwitchPendingPageId: null,
-          previewMarkdown: false,
-          previewSnapshot: null,
-          selectedWordCount: 0,
-          selectedCharacterCount: 0,
+        set((state) => {
+          const now = Date.now()
+          const tombstones = { ...state.deletedPages }
+          for (const page of state.pages) tombstones[page.id] = now
+          return {
+            pages: [newPage],
+            activePageId: newPage.id,
+            deletedPages: tombstones,
+            pageSnapshots: {},
+            modeUndoStack: [],
+            modeRedoStack: [],
+            modeSwitchPending: false,
+            modeSwitchPendingPageId: null,
+            previewMarkdown: false,
+            previewSnapshot: null,
+            selectedWordCount: 0,
+            selectedCharacterCount: 0,
+          }
         })
         return newPage.id
       },
@@ -307,9 +342,10 @@ export const useStore = create(
       updatePage: (id, updates) =>
         set((state) => {
           const contentChanged = updates.content !== undefined
+          const now = Date.now()
           return {
             pages: state.pages.map((p) =>
-              p.id === id ? { ...p, ...updates, updatedAt: Date.now() } : p
+              p.id === id ? { ...p, ...updates, updatedAt: now, modifiedAt: now } : p
             ),
             // Editing content invalidates any pending mode-switch undo for the page.
             ...(contentChanged
@@ -326,6 +362,7 @@ export const useStore = create(
       renamePage: (id, title) =>
         set((state) => {
           const trimmed = (title || '').trim()
+          const now = Date.now()
           return {
             pages: state.pages.map((p) =>
               p.id === id
@@ -333,6 +370,7 @@ export const useStore = create(
                     ...p,
                     title: trimmed,
                     isCustomTitle: trimmed.length > 0,
+                    modifiedAt: now,
                   }
                 : p
             ),
@@ -340,16 +378,24 @@ export const useStore = create(
         }),
 
       pinPage: (id) =>
-        set((state) => ({
-          pages: state.pages.map((p) =>
-            p.id === id ? { ...p, pinnedAt: p.pinnedAt ?? Date.now() } : p
-          ),
-        })),
+        set((state) => {
+          const now = Date.now()
+          return {
+            pages: state.pages.map((p) =>
+              p.id === id ? { ...p, pinnedAt: p.pinnedAt ?? now, modifiedAt: now } : p
+            ),
+          }
+        }),
 
       unpinPage: (id) =>
-        set((state) => ({
-          pages: state.pages.map((p) => (p.id === id ? { ...p, pinnedAt: null } : p)),
-        })),
+        set((state) => {
+          const now = Date.now()
+          return {
+            pages: state.pages.map((p) =>
+              p.id === id ? { ...p, pinnedAt: null, modifiedAt: now } : p
+            ),
+          }
+        }),
 
       reorderPages: (draggedId, targetId) =>
         set((state) => {
@@ -363,24 +409,33 @@ export const useStore = create(
         }),
 
       setPageGoal: (pageId, goalType, goalValue) =>
-        set((state) => ({
-          pages: state.pages.map((p) =>
-            p.id === pageId
-              ? {
-                  ...p,
-                  goalType: goalType === 'character' ? 'character' : 'word',
-                  goalValue: goalValue > 0 ? Math.floor(goalValue) : null,
-                }
-              : p
-          ),
-        })),
+        set((state) => {
+          const now = Date.now()
+          return {
+            pages: state.pages.map((p) =>
+              p.id === pageId
+                ? {
+                    ...p,
+                    goalType: goalType === 'character' ? 'character' : 'word',
+                    goalValue: goalValue > 0 ? Math.floor(goalValue) : null,
+                    modifiedAt: now,
+                  }
+                : p
+            ),
+          }
+        }),
 
       clearPageGoal: (pageId) =>
-        set((state) => ({
-          pages: state.pages.map((p) =>
-            p.id === pageId ? { ...p, goalType: null, goalValue: null } : p
-          ),
-        })),
+        set((state) => {
+          const now = Date.now()
+          return {
+            pages: state.pages.map((p) =>
+              p.id === pageId
+                ? { ...p, goalType: null, goalValue: null, modifiedAt: now }
+                : p
+            ),
+          }
+        }),
 
       setActivePage: (id) =>
         set({
@@ -476,6 +531,7 @@ export const useStore = create(
           editorMode: state.editorMode,
         }
         const nextUndo = state.modeUndoStack.filter((_, i) => i !== idx)
+        const now = Date.now()
         set({
           editorMode: entry.editorMode,
           modeUndoStack: nextUndo,
@@ -489,7 +545,8 @@ export const useStore = create(
                   ...p,
                   content: entry.content,
                   title: p.isCustomTitle ? p.title : titleFromMarkdown(entry.content) || '',
-                  updatedAt: Date.now(),
+                  updatedAt: now,
+                  modifiedAt: now,
                 }
               : p
           ),
@@ -511,6 +568,7 @@ export const useStore = create(
           editorMode: state.editorMode,
         }
         const nextRedo = state.modeRedoStack.filter((_, i) => i !== idx)
+        const now = Date.now()
         set({
           editorMode: entry.editorMode,
           modeRedoStack: nextRedo,
@@ -524,13 +582,87 @@ export const useStore = create(
                   ...p,
                   content: entry.content,
                   title: p.isCustomTitle ? p.title : titleFromMarkdown(entry.content) || '',
-                  updatedAt: Date.now(),
+                  updatedAt: now,
+                  modifiedAt: now,
                 }
               : p
           ),
         })
         return true
       },
+
+      setCloudMeta: ({ available, authEnabled } = {}) =>
+        set((state) => ({
+          cloudAvailable:
+            available === undefined ? state.cloudAvailable : Boolean(available),
+          authEnabled: authEnabled === undefined ? state.authEnabled : Boolean(authEnabled),
+        })),
+
+      setAccountUser: (user) =>
+        set({
+          accountUser: user || null,
+          syncStatus: 'idle',
+          syncError: null,
+        }),
+
+      setSyncStatus: (status, error = null) =>
+        set({
+          syncStatus: status,
+          syncError: error,
+          ...(status === 'synced' ? { lastSyncedAt: Date.now() } : {}),
+        }),
+
+      applyCloudSync: ({ pages: remotePages = [], deleted: remoteDeleted = [] } = {}) =>
+        set((state) => {
+          const merged = mergeLibraries({
+            localPages: state.pages,
+            localDeleted: state.deletedPages,
+            remotePages,
+            remoteDeleted,
+          })
+          const nextPages = [...merged.pages]
+          const previousActive = state.pages.find((p) => p.id === state.activePageId)
+          let activePageId = state.activePageId
+          let externalContentVersion = state.externalContentVersion
+          let previewMarkdown = state.previewMarkdown
+          let previewSnapshot = state.previewSnapshot
+
+          let nextActive = nextPages.find((p) => p.id === activePageId)
+          if (!nextActive) {
+            if (nextPages.length === 0) nextPages.push(createPage())
+            const sorted = [...nextPages].sort(
+              (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
+            )
+            activePageId = sorted[0]?.id ?? null
+            nextActive = nextPages.find((p) => p.id === activePageId)
+            externalContentVersion += 1
+            previewMarkdown = false
+            previewSnapshot = null
+          } else if (
+            previousActive &&
+            (previousActive.content !== nextActive.content ||
+              previousActive.title !== nextActive.title ||
+              previousActive.isCustomTitle !== nextActive.isCustomTitle)
+          ) {
+            externalContentVersion += 1
+          }
+
+          const existingIds = new Set(nextPages.map((p) => p.id))
+          const pageSnapshots = {}
+          for (const [id, list] of Object.entries(state.pageSnapshots)) {
+            if (existingIds.has(id)) pageSnapshots[id] = list
+          }
+
+          return {
+            pages: nextPages,
+            activePageId,
+            deletedPages: merged.deletedPages,
+            pageSnapshots,
+            externalContentVersion,
+            previewMarkdown,
+            previewSnapshot,
+          }
+        }),
 
       initStore: () =>
         set((state) => {
@@ -554,9 +686,16 @@ export const useStore = create(
       migrate: (persisted) => normalizePersisted(persisted),
       merge: (persisted, current) => {
         const normalized = normalizePersisted(persisted) || {}
-        const pages = Array.isArray(normalized.pages)
-          ? mergePageLists(current.pages, normalized.pages)
-          : current.pages
+        const mixed = mergePageLists(
+          current.pages,
+          Array.isArray(normalized.pages) ? normalized.pages : [],
+          current.deletedPages,
+          normalized.deletedPages || {}
+        )
+        const pages = Array.isArray(normalized.pages) ? mixed.pages : current.pages
+        const deletedPages = Array.isArray(normalized.pages)
+          ? mixed.deletedPages
+          : { ...(normalized.deletedPages || {}), ...(current.deletedPages || {}) }
         // Cross-tab hydration keeps this tab on its own page when it still exists.
         const keepActive =
           current.activePageId && pages.some((p) => p.id === current.activePageId)
@@ -570,6 +709,7 @@ export const useStore = create(
           ...current,
           ...normalized,
           pages,
+          deletedPages,
           activePageId: keepActive ?? remoteActive ?? pages[0]?.id ?? null,
           pageSnapshots: normalized.pageSnapshots || current.pageSnapshots,
           counterMode: normalized.counterMode || current.counterMode,
@@ -579,6 +719,7 @@ export const useStore = create(
         pages: state.pages,
         activePageId: state.activePageId,
         pageSnapshots: state.pageSnapshots,
+        deletedPages: state.deletedPages,
         isSidebarOpen: state.isSidebarOpen,
         showCounter: state.showCounter,
         pageWidth: state.pageWidth,

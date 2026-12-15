@@ -1,0 +1,27 @@
+name = "blank-editor"
+main = "worker/src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# The Worker serves both the built SPA (dist/) and /api/*. Build first with
+# `npm run build`, then deploy with `npm run worker:deploy`.
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+# Create the database once with `npx wrangler d1 create blank-editor` and paste
+# the returned database_id here. The placeholder works for local development.
+[[d1_databases]]
+binding = "DB"
+database_name = "blank-editor"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "worker/migrations"
+
+# Optional variables:
+# [vars]
+# APP_URL = "https://your-worker.your-subdomain.workers.dev"
+# OAUTH_REDIRECT_URI = "https://your-worker.your-subdomain.workers.dev/api/auth/github/callback"
+# ALLOWED_ORIGINS = ""
+# COOKIE_SECURE = "auto"

@@ -1,6 +1,6 @@
 # Blank Editor
 
-A minimalist, distraction-free writing app for the browser. No accounts, no servers, no setup: just open the site and write. Pages and preferences are saved locally in your browser; the only network requests are Google Fonts (with local fallbacks) and the local dev/preview server.
+A minimalist, distraction-free writing app for the browser. No accounts or servers required: just open the site and write. Pages and preferences are saved locally in your browser. Optionally, you can deploy the included Cloudflare Worker to add GitHub sign-in, multi-device sync and public share links on the free Workers + D1 plan.
 
 ## Features
 
@@ -8,14 +8,16 @@ A minimalist, distraction-free writing app for the browser. No accounts, no serv
 - **Dynamic tab identity**: the browser tab title and favicon follow the open note; an untitled page shows a blank white document icon and a titled note shows the same document with written lines
 - **Pages sidebar** with create, rename, delete, pin/unpin, drag a page onto Pinned to pin it and drag pinned pages to reorder them, arrow-key navigation, and `Delete` to remove the open page
 - **Page menu** (title or row "…") with Pin, Rename, History, Download (Markdown, HTML, plain text, JPG, PDF) and Delete
-- **Share menu** in the header with Copy as Markdown and Markdown/plain text/HTML downloads
+- **Share menu** in the header with Copy as Markdown, Markdown/plain text/HTML downloads, and public link controls when the optional cloud backend is connected
+- **Optional cloud sync**: sign in with GitHub, sync pages automatically across devices with per-page last-write-wins merge and deletion tombstones, sync manually from Account, and keep working offline with automatic retry
+- **Public share links**: publish the open page from the Share menu, copy or open `/s/:slug`, update the published copy, or unpublish it; deleting a page unpublishes its link
 - **Automatic titles** derived from the first line (headings keep their text, plain lines keep the first four words)
 - **Page search** with `Ctrl+K` (or `Cmd+K`) or the sidebar search icon: recent pages when empty, instant content matches grouped into "This page" and "Other pages" (or "Pages" when the open page does not match), highlighted snippets, and keyboard navigation
 - **Auto-save** to IndexedDB, with automatic and manual version snapshots
 - **Version history panel** (`Ctrl+Shift+H`): versions grouped by day with word-count changes, on-page preview, restore, and "Save current version"
-- **Appearance settings**: System, Light, and Dark themes matching blank.page's zinc palette; Sans, Serif, and Mono typefaces; Small, Regular, and Large text sizes
+- **Appearance settings**: System, Light, and Dark themes matching blank.page's zinc palette; Sans, Serif, and Mono typography; Small, Regular, and Large text sizes
 - **Formatting toolbar** at the bottom (bold, italic, underline, strikethrough, inline code, link, H1-H3, numbered list, bulleted list, quote), slash commands (`/`), emoji picker (`:`), Markdown input rules, link dialog, and paste without formatting
-- **Local account and profile**: sidebar account menu (Account, Export pages), Account modal (storage, page count, Edit profile, Export pages, Delete all pages) and Profile modal (local avatar and name)
+- **Local account and profile**: sidebar account menu (Account, Export pages), Account modal (cloud account, storage, page count, Edit profile, Export pages, Delete all pages) and Profile modal (local avatar and name)
 - **Word counter** with selection count, Words/Characters switch, reading time, and per-page word or character goals with a progress bar and confetti
 - **Focus mode** (`Ctrl+.`) and full screen (`Ctrl+Shift+F`); on screens 1280px or wider the header fades while you type and returns when you reach the top edge or focus a header control
 - **Import and export**: drag-and-drop `.md`/`.txt` files to import; Share menu exports Markdown, plain text and HTML; the page menu (title or sidebar row "…") adds JPG and PDF downloads; Account/Export pages downloads all pages as a Markdown `.zip`
@@ -57,7 +59,8 @@ A minimalist, distraction-free writing app for the browser. No accounts, no serv
 - html-to-image + jsPDF for image and PDF exports, JSZip for full-library export
 - canvas-confetti for goal celebrations
 - Lucide icons
-- Vitest for unit tests
+- Optional backend: Cloudflare Worker + D1 (SQLite), GitHub OAuth, same-origin API and static asset hosting
+- Vitest for unit tests (Worker routes are tested with an in-memory D1 adapter backed by `node:sqlite`)
 
 See [`docs/stack-comparison.md`](docs/stack-comparison.md) for the stack decisions
 taken from the blank.page study.
@@ -71,7 +74,7 @@ npm install
 npm run dev
 ```
 
-Open the URL printed by Vite (default `http://localhost:5173`).
+Open the URL printed by Vite (default `http://localhost:5173`). Without a Worker running, the app works fully offline in local-first mode and shows cloud sync as unavailable in Account.
 
 ### Build
 
@@ -80,7 +83,7 @@ npm run build
 npm run preview
 ```
 
-The production site is generated in `dist/` and can be served by any static host.
+The production site is generated in `dist/` and can be served by any static host. The Worker below can also serve `dist/` itself.
 
 ### Checks
 
@@ -89,9 +92,69 @@ npm test
 npm run lint
 ```
 
+## Cloud sync (optional)
+
+The backend lives in `worker/` and uses only Cloudflare's free Workers + D1 plan (no credit card required):
+
+- **Cloudflare Workers**: API routes and static asset hosting
+- **D1**: SQLite database for users, sessions, pages/tombstones and public shares
+- **GitHub OAuth**: sign-in (no e-mail service needed)
+
+Pages stay in IndexedDB. When signed in, the app pushes its library and merges the server response per page: newest `modifiedAt`/`updatedAt` wins, deletions use tombstones, and pages newer locally are kept. Images are still embedded in the page content (no R2 bucket is required), so very large image-heavy libraries may exceed the 16 MB sync request limit. Local-only mode remains the default if the backend is not configured or is unreachable.
+
+### Deploy to your Cloudflare account
+
+1. Create a GitHub OAuth App. Set the homepage URL to your Worker URL and the authorization callback URL to `https://<your-worker>.workers.dev/api/auth/github/callback` (or your custom domain).
+2. Create the D1 database and copy the returned `database_id` into `wrangler.toml`:
+
+   ```bash
+   npx wrangler d1 create blank-editor
+   ```
+
+3. Apply the migration to the remote database:
+
+   ```bash
+   npm run worker:deploy:db
+   ```
+
+4. Store the OAuth credentials as Worker secrets:
+
+   ```bash
+   npx wrangler secret put GITHUB_CLIENT_ID
+   npx wrangler secret put GITHUB_CLIENT_SECRET
+   ```
+
+5. Build and deploy (the Worker serves `dist/` and `/api/*`):
+
+   ```bash
+   npm run worker:deploy
+   ```
+
+Optional variables in `wrangler.toml`: `APP_URL` (canonical origin for OAuth redirects when behind a custom domain), `OAUTH_REDIRECT_URI`, `ALLOWED_ORIGINS` and `COOKIE_SECURE`.
+
+### Local development
+
+1. Copy `.dev.vars.example` to `.dev.vars` and fill in your GitHub OAuth credentials. For local sign-in, the GitHub OAuth App callback URL can be `http://localhost:5173/api/auth/github/callback` (Vite dev server proxying `/api`) or `http://localhost:8787/api/auth/github/callback` (Worker serving the built app).
+2. Apply the local D1 migration:
+
+   ```bash
+   npm run worker:db:local
+   ```
+
+3. Start the Worker on port `8787`:
+
+   ```bash
+   npm run build
+   npm run worker:dev
+   ```
+
+   Open `http://localhost:8787` to use the built app with the API, or run `npm run dev` in another terminal and use `http://localhost:5173` (Vite proxies `/api` to port `8787`).
+
+The API surface is small: `/api/me`, `/api/auth/github`, `/api/auth/github/callback`, `/api/auth/logout`, `/api/sync`, `/api/shares/:pageId` and the public `GET /api/share/:slug`.
+
 ## Data and privacy
 
-Pages, preferences, and version snapshots are stored only in the browser (IndexedDB `blank-editor`, with `localStorage` as fallback). Existing `localStorage` data migrates automatically on first load. No app data is sent to a server; Google Fonts are the only third-party request.
+Pages, preferences, and version snapshots are stored in the browser (IndexedDB `blank-editor`, with `localStorage` as fallback). Existing `localStorage` data migrates automatically on first load. No app data is sent anywhere unless you deploy and sign in to the optional cloud backend; then your pages and tombstones are stored in your own Cloudflare D1 database, and pages you publish are readable by anyone with the link until you unpublish them or delete the page. Google Fonts are the only third-party request from the app shell.
 
 ## License
 
