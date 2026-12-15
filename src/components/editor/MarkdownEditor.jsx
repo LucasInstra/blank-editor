@@ -3,6 +3,7 @@ import { Pencil } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import {
   countWordsFromPlainText,
+  htmlHasRichFormatting,
   htmlToMarkdown,
   titleFromMarkdown,
 } from '../../lib/markdown'
@@ -196,9 +197,16 @@ export default function MarkdownEditor({ pageId, content }) {
       return
     }
 
-    const html = e.clipboardData?.getData('text/html')
-    if (!html || !html.trim()) return
-    const md = htmlToMarkdown(html)
+    const plain = e.clipboardData?.getData('text/plain') || ''
+    const html = e.clipboardData?.getData('text/html') || ''
+    // Pasting raw Markdown source (editors, code blocks, chat answers) must
+    // keep it verbatim; only convert HTML that actually has rich formatting.
+    let md = ''
+    if (plain && (!html.trim() || !htmlHasRichFormatting(html))) {
+      md = plain.replace(/\r\n?/g, '\n')
+    } else if (html.trim()) {
+      md = htmlToMarkdown(html)
+    }
     if (!md) return
     e.preventDefault()
     const el = e.target

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   countWordsFromMarkdown,
   titleFromMarkdown,
+  htmlHasRichFormatting,
   htmlToMarkdown,
   markdownToSafeHtml,
 } from './markdown.js'
@@ -91,6 +92,27 @@ describe('markdownToSafeHtml', () => {
   it('returns an empty string for empty input', () => {
     expect(markdownToSafeHtml('')).toBe('')
     expect(markdownToSafeHtml(null)).toBe('')
+  })
+})
+
+describe('htmlHasRichFormatting', () => {
+  it('treats plain and code wrappers as raw source', () => {
+    expect(htmlHasRichFormatting('<pre><code># Title\n<span>CPU_IO01</span></code></pre>')).toBe(false)
+    expect(htmlHasRichFormatting('<div>\\# Title</div><div><code>x</code></div>')).toBe(false)
+    expect(htmlHasRichFormatting('<meta charset="utf-8"><p>plain</p><br>')).toBe(false)
+  })
+
+  it('detects links, emphasis, headings, lists and tables', () => {
+    expect(htmlHasRichFormatting('<p><strong>bold</strong></p>')).toBe(true)
+    expect(htmlHasRichFormatting('<p><a href="https://example.com">link</a></p>')).toBe(true)
+    expect(htmlHasRichFormatting('<h2>Section</h2>')).toBe(true)
+    expect(htmlHasRichFormatting('<ul><li>one</li></ul>')).toBe(true)
+    expect(htmlHasRichFormatting('<table><tr><td>1</td></tr></table>')).toBe(true)
+  })
+
+  it('returns false for empty input', () => {
+    expect(htmlHasRichFormatting('')).toBe(false)
+    expect(htmlHasRichFormatting(null)).toBe(false)
   })
 })
 
