@@ -200,6 +200,7 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
     const apply = () => {
       frame = null
       applyEditorImageOffsets(editor)
+      window.dispatchEvent(new CustomEvent('blank:image-layout'))
     }
     const schedule = () => {
       if (frame != null) return

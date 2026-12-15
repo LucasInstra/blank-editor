@@ -13,7 +13,12 @@ import {
   computeImageToolbarPosition,
   preferredPlacementForPointer,
 } from '../../lib/imageToolbar'
-import { alignToOffset, normalizeImageOffset, offsetToAlign } from '../../lib/imageOffset'
+import {
+  alignToOffset,
+  applyEditorImageOffsets,
+  normalizeImageOffset,
+  offsetToAlign,
+} from '../../lib/imageOffset'
 
 const MIN_WIDTH = 64
 const MAX_WIDTH = 2400
@@ -121,6 +126,7 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
     window.addEventListener('scroll', onScrollOrResize, true)
     window.addEventListener('resize', onScrollOrResize)
     window.addEventListener('blank:image-drag', onScrollOrResize)
+    window.addEventListener('blank:image-layout', onScrollOrResize)
     editor.on('transaction', onScrollOrResize)
     editor.on('update', onScrollOrResize)
     let observer = null
@@ -133,6 +139,7 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
       window.removeEventListener('scroll', onScrollOrResize, true)
       window.removeEventListener('resize', onScrollOrResize)
       window.removeEventListener('blank:image-drag', onScrollOrResize)
+      window.removeEventListener('blank:image-layout', onScrollOrResize)
       editor.off('transaction', onScrollOrResize)
       editor.off('update', onScrollOrResize)
       observer?.disconnect()
@@ -154,6 +161,7 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
       img.style.width = width ? `${width}px` : ''
       img.style.height = height ? `${height}px` : ''
     }
+    applyEditorImageOffsets(editor)
     updateLayout()
   }
 
@@ -185,6 +193,7 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
       .setNodeSelection(pos)
       .updateAttributes('image', { offset: alignToOffset(align) })
       .run()
+    applyEditorImageOffsets(editor)
     updateLayout()
   }
 
