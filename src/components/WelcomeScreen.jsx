@@ -74,24 +74,24 @@ export default function WelcomeScreen() {
         role="dialog"
         aria-label="Welcome to Padly"
         data-testid="welcome-panel"
-        className="fixed top-3 right-3 bottom-3 z-[70] flex w-[min(374px,calc(100vw-1.5rem))] flex-col overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl sm:p-6 dark:border-zinc-800 dark:bg-[#1c1c20]"
+        className="fixed top-3 right-3 bottom-3 z-[70] flex w-[min(470px,calc(100vw-1.5rem))] flex-col overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl sm:p-8 dark:border-zinc-800 dark:bg-[#1c1c20]"
       >
         <img
           src="/favicon-filled.svg"
           alt=""
-          className="h-12 w-12 shrink-0 select-none"
+          className="h-14 w-14 shrink-0 select-none"
           draggable="false"
         />
         <h1
           id="welcome-title"
-          className="mt-5 text-[26px] leading-tight font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
+          className="mt-6 text-[32px] leading-tight font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
         >
           The simplest way to write
         </h1>
-        <p className="mt-2 text-sm leading-snug text-zinc-500 dark:text-zinc-400">
+        <p className="mt-2.5 text-base leading-snug text-zinc-500 dark:text-zinc-400">
           No setup or fuss, just open a tab and start writing.
         </p>
-        <div className="mt-4 space-y-4 text-sm leading-[1.55] text-zinc-700 dark:text-zinc-200">
+        <div className="mt-6 space-y-5 text-base leading-[1.6] text-zinc-700 dark:text-zinc-200">
           <p>
             Most text editors are bloated with features you&apos;ll never use. They get in the way
             and make writing harder than it needs to be.
@@ -106,19 +106,19 @@ export default function WelcomeScreen() {
           </p>
         </div>
         <div className="min-h-6 flex-1" />
-        <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-2.5 dark:border-zinc-800 dark:bg-zinc-900/70">
-          <p className="px-1 text-[13px] leading-snug text-zinc-700 dark:text-zinc-200">
+        <div className="mt-6 flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900/70">
+          <p className="px-1 text-sm leading-snug text-zinc-700 dark:text-zinc-200">
             Get focused and write with clarity.
           </p>
           <button
             type="button"
             onClick={startWriting}
-            className="shrink-0 rounded-lg bg-zinc-900 px-3.5 py-2 text-[13px] font-medium text-white transition-colors hover:bg-zinc-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+            className="shrink-0 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
           >
             Start writing
           </button>
         </div>
-        <footer className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-xs text-zinc-500 dark:text-zinc-400">
+        <footer className="mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[13px] text-zinc-500 dark:text-zinc-400">
           <nav aria-label="Padly information" className="flex flex-wrap items-center gap-2">
             {Object.entries(INFO).map(([key, item], index) => (
               <span key={key} className="inline-flex items-center gap-2">

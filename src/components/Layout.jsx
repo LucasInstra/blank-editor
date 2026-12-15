@@ -746,7 +746,7 @@ export default function Layout({ children }) {
   const panelPadding = clsx(
     showHistory && !isFocusMode && 'xl:pr-[340px]',
     showShortcuts && !isFocusMode && 'xl:pr-[330px]',
-    !hasSeenWelcome && !isFocusMode && 'xl:pr-[386px]'
+    !hasSeenWelcome && !isFocusMode && 'xl:pr-[482px]'
   )
 
   return (
