@@ -5,8 +5,16 @@ import {
   countWordsFromPlainText,
   htmlHasRichFormatting,
   htmlToMarkdown,
+  normalizePastedMarkdown,
   titleFromMarkdown,
 } from '../../lib/markdown'
+import { tokenizeMarkdown } from '../../lib/markdownSyntax'
+import {
+  getMarkdownFormatState,
+  insertMarkdownLink,
+  toggleBlockMarkdown,
+  toggleInlineMarkdown,
+} from '../../lib/markdownEditing'
 import {
   compressImageFileToDataUrl,
   imageFilesFromDataTransfer,
@@ -21,9 +29,12 @@ import {
   replaceMarkdownImage,
 } from '../../lib/markdownImages'
 import ImageEditorDialog from './ImageEditorDialog'
+import LinkDialog from './LinkDialog'
+import MarkdownToolbar from './MarkdownToolbar'
 
 export default function MarkdownEditor({ pageId, content }) {
   const spellcheck = useStore((s) => s.spellcheck)
+  const showFixedToolbar = useStore((s) => s.showFixedToolbar)
   const updatePage = useStore((s) => s.updatePage)
   const savePageSnapshot = useStore((s) => s.savePageSnapshot)
   const undoModeSwitch = useStore((s) => s.undoModeSwitch)
@@ -37,7 +48,15 @@ export default function MarkdownEditor({ pageId, content }) {
   const tabEscapeRef = useRef(false)
   const escapeUnregisterRef = useRef(null)
   const [editingImage, setEditingImage] = useState(null)
+  const [linkDialog, setLinkDialog] = useState(null)
+  const [selectionPos, setSelectionPos] = useState({ start: 0, end: 0 })
+  const fenceCleanupPageRef = useRef(null)
   const images = useMemo(() => findMarkdownImages(content || ''), [content])
+  const highlightTokens = useMemo(() => tokenizeMarkdown(content || ''), [content])
+  const formatState = useMemo(
+    () => getMarkdownFormatState(content || '', selectionPos.start, selectionPos.end),
+    [content, selectionPos]
+  )
 
   const livePage = () => useStore.getState().pages.find((p) => p.id === pageId)
   const liveContent = () => livePage()?.content || ''
@@ -65,6 +84,86 @@ export default function MarkdownEditor({ pageId, content }) {
       idleTimerRef.current = null
       savePageSnapshot(pageId, { source: 'auto', label: 'Auto save' })
     }, SNAPSHOT_IDLE_MS)
+  }
+
+  const applyEditResult = (result, snapshotLabel) => {
+    if (!result || result.value === liveContent()) return
+    persist(result.value, snapshotLabel ? { snapshotLabel } : undefined)
+    setSelectionPos({ start: result.selectionStart, end: result.selectionEnd })
+    requestAnimationFrame(() => {
+      const node = textareaRef.current
+      if (!node) return
+      node.focus()
+      node.selectionStart = result.selectionStart
+      node.selectionEnd = result.selectionEnd
+    })
+  }
+
+  const openLinkDialog = (start, end) => {
+    const current = liveContent()
+    setLinkDialog({
+      start,
+      end,
+      selected: current.slice(start, end),
+      href: '',
+      existing: false,
+    })
+  }
+
+  const handleLinkApply = ({ text, href, selectedStart, selectedEnd }) => {
+    const current = liveContent()
+    const result = insertMarkdownLink(current, selectedStart, selectedEnd, text, href)
+    applyEditResult(result)
+  }
+
+  const runCommand = (command) => {
+    const el = textareaRef.current
+    const current = el?.value ?? liveContent()
+    const start = el?.selectionStart ?? selectionPos.start
+    const end = el?.selectionEnd ?? selectionPos.end
+    if (command === 'link') {
+      openLinkDialog(start, end)
+      return
+    }
+    let result = null
+    switch (command) {
+      case 'bold':
+        result = toggleInlineMarkdown(current, start, end, '**')
+        break
+      case 'italic':
+        result = toggleInlineMarkdown(current, start, end, '*')
+        break
+      case 'underline':
+        result = toggleInlineMarkdown(current, start, end, '++')
+        break
+      case 'strike':
+        result = toggleInlineMarkdown(current, start, end, '~~')
+        break
+      case 'code':
+        result = toggleInlineMarkdown(current, start, end, '`')
+        break
+      case 'h1':
+        result = toggleBlockMarkdown(current, start, end, 'heading', 1)
+        break
+      case 'h2':
+        result = toggleBlockMarkdown(current, start, end, 'heading', 2)
+        break
+      case 'h3':
+        result = toggleBlockMarkdown(current, start, end, 'heading', 3)
+        break
+      case 'bulletList':
+        result = toggleBlockMarkdown(current, start, end, 'bullet')
+        break
+      case 'orderedList':
+        result = toggleBlockMarkdown(current, start, end, 'ordered')
+        break
+      case 'blockquote':
+        result = toggleBlockMarkdown(current, start, end, 'quote')
+        break
+      default:
+        return
+    }
+    applyEditResult(result)
   }
 
   const insertAtCursor = (snippet, snapshotLabel) => {
@@ -107,12 +206,14 @@ export default function MarkdownEditor({ pageId, content }) {
   const handleChange = (e) => {
     setSelectedWordCount(0)
     setSelectedCharacterCount(0)
+    setSelectionPos({ start: e.target.selectionStart, end: e.target.selectionEnd })
     persist(e.target.value)
   }
 
   const reportSelection = (el) => {
     if (!el) return
     const { selectionStart, selectionEnd, value } = el
+    setSelectionPos({ start: selectionStart, end: selectionEnd })
     if (selectionStart === selectionEnd) {
       setSelectedWordCount(0)
       setSelectedCharacterCount(0)
@@ -179,6 +280,46 @@ export default function MarkdownEditor({ pageId, content }) {
       return
     }
     tabEscapeRef.current = false
+    if ((e.metaKey || e.ctrlKey) && e.altKey && !e.shiftKey) {
+      const headingKeys = { Digit1: 'h1', Digit2: 'h2', Digit3: 'h3' }
+      if (headingKeys[e.code]) {
+        e.preventDefault()
+        runCommand(headingKeys[e.code])
+        return
+      }
+    }
+    if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+      const keyLower = e.key.toLowerCase()
+      if (!e.shiftKey) {
+        const inlineKeys = { b: 'bold', i: 'italic', u: 'underline', e: 'code' }
+        if (inlineKeys[keyLower]) {
+          e.preventDefault()
+          runCommand(inlineKeys[keyLower])
+          return
+        }
+      } else {
+        if (keyLower === 'x') {
+          e.preventDefault()
+          runCommand('strike')
+          return
+        }
+        if (keyLower === 'u') {
+          e.preventDefault()
+          runCommand('link')
+          return
+        }
+        const blockKeys = {
+          Digit7: 'orderedList',
+          Digit8: 'bulletList',
+          Digit9: 'blockquote',
+        }
+        if (blockKeys[e.code]) {
+          e.preventDefault()
+          runCommand(blockKeys[e.code])
+          return
+        }
+      }
+    }
     if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return
     if (e.shiftKey) {
       if (redoModeSwitch()) e.preventDefault()
@@ -203,9 +344,9 @@ export default function MarkdownEditor({ pageId, content }) {
     // keep it verbatim; only convert HTML that actually has rich formatting.
     let md = ''
     if (plain && (!html.trim() || !htmlHasRichFormatting(html))) {
-      md = plain.replace(/\r\n?/g, '\n')
+      md = normalizePastedMarkdown(plain)
     } else if (html.trim()) {
-      md = htmlToMarkdown(html)
+      md = normalizePastedMarkdown(htmlToMarkdown(html))
     }
     if (!md) return
     e.preventDefault()
@@ -215,9 +356,11 @@ export default function MarkdownEditor({ pageId, content }) {
     const end = el.selectionEnd
     const next = current.slice(0, start) + md + current.slice(end)
     persist(next, md.length >= LARGE_EDIT_CHARS ? { snapshotLabel: 'After paste' } : undefined)
+    const pos = start + md.length
+    setSelectionPos({ start: pos, end: pos })
     requestAnimationFrame(() => {
-      const pos = start + md.length
       el.selectionStart = el.selectionEnd = pos
+      el.focus()
     })
   }
 
@@ -261,6 +404,17 @@ export default function MarkdownEditor({ pageId, content }) {
 
   useEffect(() => {
     lastContentRef.current = content || ''
+  }, [pageId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Clean up notes saved with an accidental whole-document ```markdown fence.
+  useEffect(() => {
+    if (fenceCleanupPageRef.current === pageId) return
+    fenceCleanupPageRef.current = pageId
+    const current = liveContent()
+    const normalized = normalizePastedMarkdown(current)
+    if (normalized !== current) {
+      persist(normalized, { snapshotLabel: 'Removed Markdown code fence' })
+    }
   }, [pageId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -318,33 +472,64 @@ export default function MarkdownEditor({ pageId, content }) {
           ))}
         </div>
       )}
-      <textarea
-        ref={textareaRef}
-        value={content}
-        title="Tab indents; press Esc then Tab to move focus"
-        onChange={handleChange}
-        onPaste={handlePaste}
-        onDrop={handleDrop}
-        onKeyDown={handleKeyDown}
-        onSelect={(e) => reportSelection(e.currentTarget)}
-        onBlur={() => {
-          escapeUnregisterRef.current?.()
-          escapeUnregisterRef.current = null
-          tabEscapeRef.current = false
-          setSelectedWordCount(0)
-          setSelectedCharacterCount(0)
-        }}
-        onFocus={() => {
-          escapeUnregisterRef.current?.()
-          escapeUnregisterRef.current = registerEscape(() => {
-            tabEscapeRef.current = true
-          })
-          hideSidebarIfFullWidth()
-        }}
-        placeholder="Start writing..."
-        spellCheck={spellcheck}
-        className="editor-source min-h-[60vh] w-full resize-none border-none bg-transparent p-0 text-zinc-800 caret-blue-500 placeholder:text-zinc-300 focus:outline-none focus:ring-0 dark:text-zinc-200 dark:placeholder:text-zinc-600"
-      />
+      <div className="relative">
+        <pre
+          aria-hidden="true"
+          data-testid="markdown-highlight"
+          className="editor-source markdown-highlight pointer-events-none absolute inset-0 m-0 select-none overflow-hidden whitespace-pre-wrap break-words p-0 text-zinc-800 dark:text-zinc-200"
+        >
+          {highlightTokens.length > 0 ? (
+            highlightTokens.map((token, index) => (
+              <span key={index} className={token.className || undefined}>
+                {token.text}
+              </span>
+            ))
+          ) : (
+            <span className="text-zinc-300 dark:text-zinc-600">Start writing...</span>
+          )}
+        </pre>
+        <textarea
+          ref={textareaRef}
+          data-testid="markdown-source"
+          value={content}
+          title="Tab indents; press Esc then Tab to move focus"
+          onChange={handleChange}
+          onPaste={handlePaste}
+          onDrop={handleDrop}
+          onKeyDown={handleKeyDown}
+          onSelect={(e) => reportSelection(e.currentTarget)}
+          onBlur={() => {
+            escapeUnregisterRef.current?.()
+            escapeUnregisterRef.current = null
+            tabEscapeRef.current = false
+            setSelectedWordCount(0)
+            setSelectedCharacterCount(0)
+          }}
+          onFocus={() => {
+            escapeUnregisterRef.current?.()
+            escapeUnregisterRef.current = registerEscape(() => {
+              tabEscapeRef.current = true
+            })
+            hideSidebarIfFullWidth()
+          }}
+          spellCheck={spellcheck}
+          className="editor-source markdown-source-input relative z-10 block min-h-[60vh] w-full resize-none border-none bg-transparent p-0 focus:outline-none focus:ring-0"
+        />
+      </div>
+      {showFixedToolbar && <MarkdownToolbar state={formatState} onCommand={runCommand} />}
+      {linkDialog && (
+        <LinkDialog
+          markdown={{
+            selected: linkDialog.selected,
+            start: linkDialog.start,
+            end: linkDialog.end,
+            href: linkDialog.href,
+            existing: linkDialog.existing,
+            onApply: handleLinkApply,
+          }}
+          onClose={() => setLinkDialog(null)}
+        />
+      )}
       {editingImage && (
         <ImageEditorDialog
           key={`${editingImage.start}-${editingImage.end}`}

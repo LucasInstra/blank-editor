@@ -81,8 +81,78 @@
   .editor-source {
     font-family: 'Cousine', ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: calc(1rem * var(--editor-scale));
-    line-height: 1.65;
+    line-height: 1.8;
     letter-spacing: 0;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+
+  .markdown-highlight,
+  .markdown-source-input {
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+
+  .markdown-source-input {
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    caret-color: #3b82f6;
+  }
+
+  .markdown-source-input::selection {
+    background: rgba(59, 130, 246, 0.28);
+    color: transparent;
+  }
+
+  .md-syntax {
+    color: #a1a1aa;
+  }
+
+  .dark .md-syntax {
+    color: #71717a;
+  }
+
+  .md-heading {
+    font-weight: 700;
+    color: #18181b;
+  }
+
+  .dark .md-heading {
+    color: #fafafa;
+  }
+
+  .md-bold {
+    font-weight: 700;
+  }
+
+  .md-italic {
+    font-style: italic;
+  }
+
+  .md-underline {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .md-strike {
+    text-decoration: line-through;
+  }
+
+  .md-link {
+    text-decoration: underline;
+    text-decoration-color: #a1a1aa;
+    text-underline-offset: 2px;
+  }
+
+  .md-highlight {
+    background: rgba(250, 204, 21, 0.35);
+    border-radius: 0.15em;
+  }
+
+  .dark .md-highlight {
+    background: rgba(234, 179, 8, 0.25);
   }
 
   .prose-editor p {

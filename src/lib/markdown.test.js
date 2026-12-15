@@ -5,6 +5,7 @@ import {
   htmlHasRichFormatting,
   htmlToMarkdown,
   markdownToSafeHtml,
+  normalizePastedMarkdown,
 } from './markdown.js'
 
 describe('countWordsFromMarkdown', () => {
@@ -37,6 +38,10 @@ describe('titleFromMarkdown', () => {
     const title = titleFromMarkdown(long)
     expect(title.endsWith('...')).toBe(true)
     expect(title.length).toBeLessThanOrEqual(35)
+  })
+
+  it('ignores leading code fence lines when deriving the title', () => {
+    expect(titleFromMarkdown('```markdown\n# i.on ECG\n\nBody\n```')).toBe('i.on ECG')
   })
 
   it('returns an empty string when there is nothing to derive', () => {
@@ -92,6 +97,24 @@ describe('markdownToSafeHtml', () => {
   it('returns an empty string for empty input', () => {
     expect(markdownToSafeHtml('')).toBe('')
     expect(markdownToSafeHtml(null)).toBe('')
+  })
+})
+
+describe('normalizePastedMarkdown', () => {
+  it('unwraps a whole-document markdown code fence', () => {
+    const md = '# i.on ECG\n\n## Pastas\n\n| A | B |\n|---|---|'
+    expect(normalizePastedMarkdown('```markdown\n' + md + '\n```')).toBe(md)
+    expect(normalizePastedMarkdown('```md\r\n' + md + '\r\n```\r\n')).toBe(md)
+  })
+
+  it('leaves normal markdown and inner fences alone', () => {
+    const md = '# Title\n\n```js\nconst x = 1\n```'
+    expect(normalizePastedMarkdown(md)).toBe(md)
+    expect(normalizePastedMarkdown('```js\nconst x = 1\n```')).toBe('```js\nconst x = 1\n```')
+  })
+
+  it('normalizes CRLF line endings', () => {
+    expect(normalizePastedMarkdown('a\r\nb\r\n')).toBe('a\nb\n')
   })
 })
 

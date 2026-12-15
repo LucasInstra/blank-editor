@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { useModalFocus } from '../../lib/useModalFocus'
-
-function normalizeUrl(raw) {
-  const trimmed = (raw || '').trim()
-  if (!trimmed) return ''
-  if (trimmed.startsWith('//')) return `https:${trimmed}`
-  if (/^(https?:|mailto:|tel:|#|\/)/i.test(trimmed)) return trimmed
-  return `https://${trimmed}`
-}
+import { normalizeLinkUrl } from '../../lib/markdownEditing'
 
 /**
  * Mounted fresh each time the dialog opens, so the initial selection and link
- * values are captured once from the editor state.
+ * values are captured once from the editor state. Also supports Markdown mode
+ * through the `markdown` prop (text/selection callbacks instead of TipTap).
  */
-export default function LinkDialog({ editor, onClose }) {
+export default function LinkDialog({ editor, markdown, onClose }) {
   const [initial] = useState(() => {
+    if (markdown) {
+      return {
+        from: 0,
+        to: 0,
+        selected: markdown.selected || '',
+        href: markdown.href || '',
+        existing: Boolean(markdown.existing),
+      }
+    }
     const { from, to, empty } = editor.state.selection
     const attrs = editor.getAttributes('link')
     const selected = empty ? '' : editor.state.doc.textBetween(from, to, ' ')
@@ -46,8 +49,24 @@ export default function LinkDialog({ editor, onClose }) {
 
   const apply = (e) => {
     e?.preventDefault()
+    const href = normalizeLinkUrl(url)
+    if (markdown) {
+      if (!href) {
+        if (markdown.existing) markdown.onRemove?.()
+        onClose()
+        return
+      }
+      markdown.onApply?.({
+        text: text.trim(),
+        href,
+        selected: markdown.selected || '',
+        selectedStart: markdown.start,
+        selectedEnd: markdown.end,
+      })
+      onClose()
+      return
+    }
     if (!editor) return
-    const href = normalizeUrl(url)
     const range = selectionRef.current || editor.state.selection
     const isCollapsed = range.from === range.to
     if (!href) {
@@ -92,12 +111,17 @@ export default function LinkDialog({ editor, onClose }) {
   }
 
   const remove = () => {
+    if (markdown) {
+      markdown.onRemove?.()
+      onClose()
+      return
+    }
     editor.chain().focus().extendMarkRange('link').unsetLink().run()
     onClose()
   }
 
   const openLink = () => {
-    const href = normalizeUrl(url)
+    const href = normalizeLinkUrl(url)
     if (href) window.open(href, '_blank', 'noopener,noreferrer')
   }
 

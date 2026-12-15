@@ -74,7 +74,17 @@ export function markdownToSafeHtml(markdown) {
   }
 }
 
+/** Normalize pasted Markdown source and unwrap a whole-document Markdown fence. */
+export function normalizePastedMarkdown(raw) {
+  const text = String(raw || '').replace(/\r\n?/g, '\n')
+  const trimmed = text.trim()
+  const fence = /^(`{3,}|~{3,})(?:markdown|md)[ \t]*\n([\s\S]*?)\n\1[ \t]*$/i.exec(trimmed)
+  if (fence) return fence[2]
+  return text
+}
+
 const DIVIDER_LINE = /^[-*_](\s*[-*_]){2,}\s*$/
+const FENCE_LINE = /^\s*(`{3,}|~{3,})/
 
 export function htmlToMarkdown(html) {
   if (!html || !html.trim()) return ''
@@ -139,7 +149,7 @@ export function titleFromMarkdown(markdown, maxLen = 32) {
   let first = ''
   for (const raw of lines) {
     const line = raw.trim()
-    if (line.length > 0 && !DIVIDER_LINE.test(line)) {
+    if (line.length > 0 && !DIVIDER_LINE.test(line) && !FENCE_LINE.test(line)) {
       first = line
       break
     }
