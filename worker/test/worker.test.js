@@ -6,7 +6,9 @@ import { onRequest as pagesApiHandler } from '../../functions/api/[[path]].js'
 import { createSqliteD1 } from './d1.sqlite.js'
 
 const APP_ORIGIN = 'http://localhost:5173'
-const SCHEMA = readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8')
+const SCHEMA = ['0001_init.sql', '0002_auth_methods.sql']
+  .map((file) => readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'))
+  .join('\n')
 
 function createEnv(overrides = {}) {
   const db = createSqliteD1()
@@ -131,7 +133,11 @@ describe('worker auth', () => {
     const env = createEnv()
     const me = await api(env, '/api/me')
     expect(me.status).toBe(200)
-    expect(me.data).toEqual({ user: null, authEnabled: true })
+    expect(me.data).toEqual({
+      user: null,
+      authEnabled: true,
+      authMethods: { github: true, google: false, microsoft: false, email: false },
+    })
     const health = await api(env, '/api/health')
     expect(health.data).toEqual({ ok: true })
   })
@@ -210,6 +216,297 @@ describe('worker auth', () => {
       origin: 'https://evil.example',
     })
     expect(denied.status).toBe(403)
+  })
+
+  it('completes Google OAuth and creates an email-backed user', async () => {
+    const env = createEnv({
+      GOOGLE_CLIENT_ID: 'google-client-id',
+      GOOGLE_CLIENT_SECRET: 'google-client-secret',
+    })
+    const googleProfile = {
+      sub: 'google-sub-123',
+      email: 'Ana@Example.com',
+      email_verified: true,
+      name: 'Ana Silva',
+      picture: 'https://images.example/ana.png',
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => {
+        const target = String(url)
+        if (target.includes('oauth2.googleapis.com/token')) {
+          return jsonResponse({ access_token: 'google-access-token' })
+        }
+        if (target.includes('openidconnect.googleapis.com/v1/userinfo')) {
+          return jsonResponse(googleProfile)
+        }
+        throw new Error(`Unexpected fetch: ${target}`)
+      })
+    )
+    const start = await worker.fetch(
+      new Request(
+        `${APP_ORIGIN}/api/auth/google?returnTo=${encodeURIComponent('/notes?tab=1')}`,
+        { method: 'GET' }
+      ),
+      env
+    )
+    expect(start.status).toBe(302)
+    expect(start.headers.get('location')).toContain('accounts.google.com/o/oauth2/v2/auth')
+    const state = new URL(start.headers.get('location')).searchParams.get('state')
+    const oauthCookie = cookieHeader(start, 'be_oauth_google')
+    expect(oauthCookie).toBeTruthy()
+
+    const callback = await worker.fetch(
+      new Request(
+        `${APP_ORIGIN}/api/auth/google/callback?code=google-code&state=${encodeURIComponent(state)}`,
+        { headers: { cookie: oauthCookie } }
+      ),
+      env
+    )
+    expect(callback.status).toBe(302)
+    expect(callback.headers.get('location')).toBe(`${APP_ORIGIN}/notes?tab=1&signed_in=1`)
+    const session = cookieHeader(callback, 'be_session')
+    expect(session).toBeTruthy()
+
+    const me = await api(env, '/api/me', { cookie: session })
+    expect(me.data.authEnabled).toBe(true)
+    expect(me.data.authMethods).toEqual({
+      github: true,
+      google: true,
+      microsoft: false,
+      email: false,
+    })
+    expect(me.data.user).toMatchObject({
+      login: 'ana',
+      name: 'Ana Silva',
+      avatarUrl: 'https://images.example/ana.png',
+      email: 'ana@example.com',
+    })
+    expect(me.data.user.id).toMatch(/^google_/)
+  })
+
+  it('completes Microsoft OAuth and creates an email-backed user', async () => {
+    const env = createEnv({
+      MICROSOFT_CLIENT_ID: 'microsoft-client-id',
+      MICROSOFT_CLIENT_SECRET: 'microsoft-client-secret',
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => {
+        const target = String(url)
+        if (target.includes('login.microsoftonline.com/common/oauth2/v2.0/token')) {
+          return jsonResponse({ access_token: 'microsoft-access-token' })
+        }
+        if (target.includes('graph.microsoft.com/v1.0/me')) {
+          return jsonResponse({
+            id: 'ms-user-1',
+            displayName: 'Bruno Costa',
+            mail: '',
+            userPrincipalName: 'Bruno@Outlook.com',
+          })
+        }
+        throw new Error(`Unexpected fetch: ${target}`)
+      })
+    )
+    const start = await worker.fetch(
+      new Request(
+        `${APP_ORIGIN}/api/auth/microsoft?returnTo=${encodeURIComponent('/notes?tab=1')}`,
+        { method: 'GET' }
+      ),
+      env
+    )
+    expect(start.status).toBe(302)
+    expect(start.headers.get('location')).toContain(
+      'login.microsoftonline.com/common/oauth2/v2.0/authorize'
+    )
+    const state = new URL(start.headers.get('location')).searchParams.get('state')
+    const oauthCookie = cookieHeader(start, 'be_oauth_microsoft')
+    expect(oauthCookie).toBeTruthy()
+
+    const callback = await worker.fetch(
+      new Request(
+        `${APP_ORIGIN}/api/auth/microsoft/callback?code=ms-code&state=${encodeURIComponent(state)}`,
+        { headers: { cookie: oauthCookie } }
+      ),
+      env
+    )
+    expect(callback.status).toBe(302)
+    expect(callback.headers.get('location')).toBe(`${APP_ORIGIN}/notes?tab=1&signed_in=1`)
+    const session = cookieHeader(callback, 'be_session')
+    expect(session).toBeTruthy()
+
+    const me = await api(env, '/api/me', { cookie: session })
+    expect(me.data.authEnabled).toBe(true)
+    expect(me.data.authMethods).toEqual({
+      github: true,
+      google: false,
+      microsoft: true,
+      email: false,
+    })
+    expect(me.data.user).toMatchObject({
+      login: 'bruno',
+      name: 'Bruno Costa',
+      email: 'bruno@outlook.com',
+    })
+    expect(me.data.user.id).toMatch(/^microsoft_/)
+  })
+
+  it('rejects Google accounts with an unverified email', async () => {
+    const env = createEnv({
+      GOOGLE_CLIENT_ID: 'google-client-id',
+      GOOGLE_CLIENT_SECRET: 'google-client-secret',
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => {
+        if (String(url).includes('oauth2.googleapis.com/token')) {
+          return jsonResponse({ access_token: 'token' })
+        }
+        return jsonResponse({
+          sub: 'google-sub-123',
+          email: 'ana@example.com',
+          email_verified: false,
+        })
+      })
+    )
+    const start = await worker.fetch(new Request(`${APP_ORIGIN}/api/auth/google`), env)
+    const state = new URL(start.headers.get('location')).searchParams.get('state')
+    const callback = await worker.fetch(
+      new Request(
+        `${APP_ORIGIN}/api/auth/google/callback?code=c&state=${encodeURIComponent(state)}`,
+        { headers: { cookie: cookieHeader(start, 'be_oauth_google') } }
+      ),
+      env
+    )
+    expect(callback.headers.get('location')).toContain('auth_error=google')
+    expect(cookieHeader(callback, 'be_session')).toBeNull()
+  })
+
+  it('signs in with a free-provider email code and enforces rate limits', async () => {
+    const env = createEnv({
+      RESEND_API_KEY: 're_test_key',
+      EMAIL_FROM: 'Padly <login@example.com>',
+    })
+    let sentPayload = null
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, init) => {
+        const target = String(url)
+        if (target.includes('api.resend.com/emails')) {
+          sentPayload = JSON.parse(init.body)
+          return jsonResponse({ id: 'email_123' })
+        }
+        throw new Error(`Unexpected fetch: ${target}`)
+      })
+    )
+    const request = await api(env, '/api/auth/email/request', {
+      method: 'POST',
+      body: { email: ' User@Example.com ' },
+    })
+    expect(request.status).toBe(200)
+    expect(request.data.ok).toBe(true)
+    expect(sentPayload.to).toEqual(['user@example.com'])
+    const code = /(\d{6})/.exec(sentPayload.text)?.[1]
+    expect(code).toMatch(/^\d{6}$/)
+
+    const rateLimited = await api(env, '/api/auth/email/request', {
+      method: 'POST',
+      body: { email: 'user@example.com' },
+    })
+    expect(rateLimited.status).toBe(429)
+    expect(rateLimited.data.code).toBe('rate_limited')
+
+    const wrong = await api(env, '/api/auth/email/verify', {
+      method: 'POST',
+      body: { email: 'user@example.com', code: '000000' },
+    })
+    expect(wrong.status).toBe(400)
+    expect(wrong.data.code).toBe('invalid_code')
+
+    const verify = await api(env, '/api/auth/email/verify', {
+      method: 'POST',
+      body: { email: 'user@example.com', code },
+    })
+    expect(verify.status).toBe(200)
+    expect(verify.data.user).toMatchObject({
+      login: 'user',
+      email: 'user@example.com',
+    })
+    const session = cookieHeader(verify.response, 'be_session')
+    expect(session).toBeTruthy()
+    const me = await api(env, '/api/me', { cookie: session })
+    expect(me.data.user.email).toBe('user@example.com')
+    expect(me.data.authMethods).toEqual({
+      github: true,
+      google: false,
+      microsoft: false,
+      email: true,
+    })
+
+    const reuse = await api(env, '/api/auth/email/verify', {
+      method: 'POST',
+      body: { email: 'user@example.com', code },
+    })
+    expect(reuse.status).toBe(400)
+  })
+
+  it('links Google and email sign-ins by verified email to one account', async () => {
+    const env = createEnv({
+      GOOGLE_CLIENT_ID: 'google-client-id',
+      GOOGLE_CLIENT_SECRET: 'google-client-secret',
+      BREVO_API_KEY: 'brevo-key',
+      EMAIL_FROM: 'Padly <login@example.com>',
+    })
+    const profile = {
+      sub: 'google-link-1',
+      email: 'link@example.com',
+      email_verified: true,
+      name: 'Linked User',
+      picture: '',
+    }
+    let sentPayload = null
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, init) => {
+        const target = String(url)
+        if (target.includes('oauth2.googleapis.com/token')) {
+          return jsonResponse({ access_token: 'token' })
+        }
+        if (target.includes('openidconnect.googleapis.com/v1/userinfo')) {
+          return jsonResponse(profile)
+        }
+        if (target.includes('api.brevo.com/v3/smtp/email')) {
+          sentPayload = JSON.parse(init.body)
+          return jsonResponse({ messageId: 'brevo-1' })
+        }
+        throw new Error(`Unexpected fetch: ${target}`)
+      })
+    )
+    const start = await worker.fetch(new Request(`${APP_ORIGIN}/api/auth/google`), env)
+    const state = new URL(start.headers.get('location')).searchParams.get('state')
+    const callback = await worker.fetch(
+      new Request(
+        `${APP_ORIGIN}/api/auth/google/callback?code=c&state=${encodeURIComponent(state)}`,
+        { headers: { cookie: cookieHeader(start, 'be_oauth_google') } }
+      ),
+      env
+    )
+    const googleSession = cookieHeader(callback, 'be_session')
+    const googleUser = (await api(env, '/api/me', { cookie: googleSession })).data.user
+
+    await api(env, '/api/auth/email/request', {
+      method: 'POST',
+      body: { email: 'link@example.com' },
+    })
+    const code = /(\d{6})/.exec(sentPayload.textContent)?.[1]
+    expect(code).toMatch(/^\d{6}$/)
+    const verify = await api(env, '/api/auth/email/verify', {
+      method: 'POST',
+      body: { email: 'link@example.com', code },
+    })
+    expect(verify.status).toBe(200)
+    expect(verify.data.user.id).toBe(googleUser.id)
+    expect(verify.data.user.email).toBe('link@example.com')
   })
 })
 

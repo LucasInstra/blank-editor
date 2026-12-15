@@ -77,7 +77,11 @@ export async function probeCloud() {
   try {
     const data = await getMe()
     const store = useStore.getState()
-    store.setCloudMeta({ available: true, authEnabled: Boolean(data.authEnabled) })
+    store.setCloudMeta({
+      available: true,
+      authEnabled: Boolean(data.authEnabled),
+      authMethods: data.authMethods,
+    })
     store.setAccountUser(data.user || null)
     if (data.user) {
       if (lastSyncedUserId !== data.user.id) {

@@ -151,6 +151,7 @@ export const useStore = create(
       // Cloud sync state (session-only; pages/deletedPages are persisted)
       cloudAvailable: false,
       authEnabled: false,
+      authMethods: { github: false, google: false, microsoft: false, email: false },
       accountUser: null,
       syncStatus: 'idle',
       syncError: null,
@@ -625,12 +626,38 @@ export const useStore = create(
         return true
       },
 
-      setCloudMeta: ({ available, authEnabled } = {}) =>
-        set((state) => ({
-          cloudAvailable:
-            available === undefined ? state.cloudAvailable : Boolean(available),
-          authEnabled: authEnabled === undefined ? state.authEnabled : Boolean(authEnabled),
-        })),
+      setCloudMeta: ({ available, authEnabled, authMethods } = {}) =>
+        set((state) => {
+          const nextAvailable =
+            available === undefined ? state.cloudAvailable : Boolean(available)
+          if (!nextAvailable) {
+            return {
+              cloudAvailable: false,
+              authEnabled: false,
+              authMethods: { github: false, google: false, microsoft: false, email: false },
+            }
+          }
+          const nextMethods = authMethods
+            ? {
+                github: Boolean(authMethods.github),
+                google: Boolean(authMethods.google),
+                microsoft: Boolean(authMethods.microsoft),
+                email: Boolean(authMethods.email),
+              }
+            : state.authMethods
+          const nextEnabled =
+            authEnabled === undefined
+              ? nextMethods.github ||
+                nextMethods.google ||
+                nextMethods.microsoft ||
+                nextMethods.email
+              : Boolean(authEnabled)
+          return {
+            cloudAvailable: nextAvailable,
+            authEnabled: nextEnabled,
+            authMethods: nextMethods,
+          }
+        }),
 
       setAccountUser: (user) =>
         set({

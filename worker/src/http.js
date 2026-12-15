@@ -114,7 +114,8 @@ export async function getCurrentUser(request, env) {
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null
   const tokenHash = await sha256Hex(token)
   const row = await env.DB.prepare(
-    `SELECT u.id AS id, u.login AS login, u.name AS name, u.avatar_url AS avatar_url
+    `SELECT u.id AS id, u.login AS login, u.name AS name, u.avatar_url AS avatar_url,
+            u.email AS email
        FROM sessions s
        JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ? AND s.expires_at > ?`
@@ -127,6 +128,7 @@ export async function getCurrentUser(request, env) {
     login: row.login || '',
     name: row.name || '',
     avatarUrl: row.avatar_url || '',
+    ...(row.email ? { email: row.email } : {}),
   }
 }
 

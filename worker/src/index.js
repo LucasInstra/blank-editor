@@ -14,6 +14,13 @@ import {
   requireUser,
 } from './http.js'
 import { handleGithubCallback, handleGithubStart, handleLogout } from './github.js'
+import { handleGoogleCallback, handleGoogleStart } from './google.js'
+import {
+  handleMicrosoftCallback,
+  handleMicrosoftStart,
+} from './microsoft.js'
+import { handleEmailRequest, handleEmailVerify } from './emailAuth.js'
+import { authMethods } from './accounts.js'
 
 const MAX_BODY_BYTES = 16 * 1024 * 1024
 const MAX_CONTENT_CHARS = 4 * 1024 * 1024
@@ -291,9 +298,11 @@ async function handleRequest(request, env) {
 
   if (path === '/api/me' && method === 'GET') {
     const user = await getCurrentUser(request, env)
+    const methods = authMethods(env)
     return json({
       user,
-      authEnabled: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET),
+      authEnabled: methods.github || methods.google || methods.microsoft || methods.email,
+      authMethods: methods,
     })
   }
 
@@ -303,6 +312,30 @@ async function handleRequest(request, env) {
 
   if (path === '/api/auth/github/callback' && method === 'GET') {
     return handleGithubCallback(request, env)
+  }
+
+  if (path === '/api/auth/google' && method === 'GET') {
+    return handleGoogleStart(request, env)
+  }
+
+  if (path === '/api/auth/google/callback' && method === 'GET') {
+    return handleGoogleCallback(request, env)
+  }
+
+  if (path === '/api/auth/microsoft' && method === 'GET') {
+    return handleMicrosoftStart(request, env)
+  }
+
+  if (path === '/api/auth/microsoft/callback' && method === 'GET') {
+    return handleMicrosoftCallback(request, env)
+  }
+
+  if (path === '/api/auth/email/request' && method === 'POST') {
+    return handleEmailRequest(request, env)
+  }
+
+  if (path === '/api/auth/email/verify' && method === 'POST') {
+    return handleEmailVerify(request, env)
   }
 
   if (path === '/api/auth/logout' && method === 'POST') {

@@ -1,8 +1,38 @@
 # Copy to .dev.vars for local development (never commit .dev.vars).
-# Create a GitHub OAuth App with callback URL:
+# GitHub OAuth (optional): callback URL
 #   http://localhost:8787/api/auth/github/callback (Pages dev)
 #   http://localhost:5173/api/auth/github/callback (Vite dev proxying /api)
 GITHUB_CLIENT_ID=your_github_oauth_client_id
 GITHUB_CLIENT_SECRET=your_github_oauth_client_secret
+
+# Google OAuth (optional): create an OAuth Client (Web application) at
+# https://console.cloud.google.com/apis/credentials with callback URL
+#   http://localhost:8787/api/auth/google/callback (Pages dev)
+#   http://localhost:5173/api/auth/google/callback (Vite dev proxying /api)
+# GOOGLE_CLIENT_ID=your_google_client_id
+# GOOGLE_CLIENT_SECRET=your_google_client_secret
+
+# Microsoft OAuth (optional): app registration at
+# https://portal.azure.com (Microsoft Entra ID -> App registrations), account
+# type "Accounts in any organizational directory and personal Microsoft
+# accounts", redirect URI
+#   http://localhost:8787/api/auth/microsoft/callback (Pages dev)
+#   http://localhost:5173/api/auth/microsoft/callback (Vite dev proxying /api)
+# MICROSOFT_CLIENT_ID=your_microsoft_application_client_id
+# MICROSOFT_CLIENT_SECRET=your_microsoft_client_secret_value
+# MICROSOFT_TENANT=common
+
+# Email code sign-in (optional): configure ONE free provider.
+# Resend (https://resend.com) uses RESEND_API_KEY; Brevo (https://brevo.com)
+# uses BREVO_API_KEY. EMAIL_FROM must be a sender verified by the provider
+# (e.g. "Padly <login@example.com>"). For local testing, the code is sent via
+# the configured provider; check its current free-tier limits.
+# RESEND_API_KEY=re_your_key
+# BREVO_API_KEY=xkeysib-your-key
+# EMAIL_FROM=Padly <login@example.com>
+# EMAIL_FROM_NAME=Padly
+
 # Optional, defaults to the request origin:
 # APP_URL=http://localhost:8787
+# GOOGLE_REDIRECT_URI=http://localhost:8787/api/auth/google/callback
+# MICROSOFT_REDIRECT_URI=http://localhost:8787/api/auth/microsoft/callback

@@ -58,6 +58,38 @@ export function githubSignInUrl(returnTo) {
   return `${API_BASE}/api/auth/github?returnTo=${encodeURIComponent(target)}`
 }
 
+export function googleSignInUrl(returnTo) {
+  const target =
+    returnTo ||
+    (typeof window !== 'undefined'
+      ? `${window.location.pathname}${window.location.search}`
+      : '/')
+  return `${API_BASE}/api/auth/google?returnTo=${encodeURIComponent(target)}`
+}
+
+export function microsoftSignInUrl(returnTo) {
+  const target =
+    returnTo ||
+    (typeof window !== 'undefined'
+      ? `${window.location.pathname}${window.location.search}`
+      : '/')
+  return `${API_BASE}/api/auth/microsoft?returnTo=${encodeURIComponent(target)}`
+}
+
+export function requestEmailCode(email) {
+  return request('/api/auth/email/request', {
+    method: 'POST',
+    body: { email },
+  })
+}
+
+export function verifyEmailCode(email, code) {
+  return request('/api/auth/email/verify', {
+    method: 'POST',
+    body: { email, code },
+  })
+}
+
 export function syncLibrary({ pages, deleted }) {
   return request('/api/sync', {
     method: 'POST',
