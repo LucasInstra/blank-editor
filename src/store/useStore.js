@@ -105,6 +105,7 @@ export function normalizePersisted(persisted) {
     deletedPages: normalizeDeletedPages(persisted.deletedPages),
     pageSnapshots: normalizeSnapshots(persisted.pageSnapshots),
     counterMode: persisted.counterMode === 'characters' ? 'characters' : 'words',
+    hasSeenWelcome: persisted.hasSeenWelcome === true,
   }
   // Only replace pages when the stored value actually has a pages array.
   if (Array.isArray(persisted.pages)) {
@@ -164,6 +165,7 @@ export const useStore = create(
       spellcheck: false,
       profileName: '',
       profileAvatar: null,
+      hasSeenWelcome: false,
 
       // Transient viewer state (not persisted)
       previewMarkdown: false,
@@ -185,6 +187,7 @@ export const useStore = create(
           profileName: name === undefined ? state.profileName : name,
           profileAvatar: avatar === undefined ? state.profileAvatar : avatar,
         })),
+      completeWelcome: () => set({ hasSeenWelcome: true }),
       setSelectedWordCount: (count) =>
         set((state) => {
           const next = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0
@@ -732,6 +735,7 @@ export const useStore = create(
         spellcheck: state.spellcheck,
         profileName: state.profileName,
         profileAvatar: state.profileAvatar,
+        hasSeenWelcome: state.hasSeenWelcome,
       }),
     }
   )

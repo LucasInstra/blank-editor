@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import Layout from './components/Layout'
 import SharedPage from './components/SharedPage'
+import WelcomeScreen from './components/WelcomeScreen'
 import { useStore } from './store/useStore'
 import {
   ignorePendingForNextRead,
@@ -21,6 +22,7 @@ function getSharedSlug() {
 function EditorApp() {
   const [ready, setReady] = useState(() => useStore.persist.hasHydrated())
   const [syncVersion, setSyncVersion] = useState(0)
+  const hasSeenWelcome = useStore((s) => s.hasSeenWelcome)
 
   useEffect(() => {
     let cancelled = false
@@ -73,6 +75,8 @@ function EditorApp() {
       </div>
     )
   }
+
+  if (!hasSeenWelcome) return <WelcomeScreen />
 
   return (
     <Layout>

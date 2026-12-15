@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { useStore } from './useStore.js'
+import { normalizePersisted, useStore } from './useStore.js'
 
 describe('editor prefs', () => {
   beforeEach(() => {
@@ -41,6 +41,15 @@ describe('editor prefs', () => {
     expect(state.typeface).toBe('serif')
     expect(state.textSize).toBe('large')
     expect(state.spellcheck).toBe(true)
+  })
+
+  it('shows the welcome screen until completed and persists the flag', () => {
+    useStore.setState({ hasSeenWelcome: false })
+    expect(useStore.getState().hasSeenWelcome).toBe(false)
+    expect(normalizePersisted({ pages: [] }).hasSeenWelcome).toBe(false)
+    expect(normalizePersisted({ pages: [], hasSeenWelcome: true }).hasSeenWelcome).toBe(true)
+    useStore.getState().completeWelcome()
+    expect(useStore.getState().hasSeenWelcome).toBe(true)
   })
 
   it('normalizes selected word count and clears it on page change', () => {
