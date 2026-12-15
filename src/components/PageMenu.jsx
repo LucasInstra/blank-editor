@@ -36,6 +36,7 @@ export default function PageMenu({
   onDelete,
   onClose,
   className,
+  style,
   hasHistory = true,
 }) {
   const [submenu, setSubmenu] = useState(null)
@@ -49,8 +50,9 @@ export default function PageMenu({
     <div
       role="menu"
       aria-label="Page actions"
+      style={style || { maxHeight: 'calc(100dvh - 4rem)' }}
       className={clsx(
-        'z-50 w-56 rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900',
+        'z-50 w-56 overflow-y-auto overscroll-contain rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900',
         className
       )}
       onMouseDown={(e) => e.stopPropagation()}

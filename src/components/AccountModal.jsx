@@ -91,9 +91,9 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="relative w-full max-w-[460px] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
+        className="relative max-h-[calc(100dvh-2rem)] w-full max-w-[460px] overflow-y-auto overscroll-contain rounded-2xl border border-zinc-200 bg-white shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
       >
-        <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-100 bg-white px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-900">
           <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-50">Account</h2>
           <button
             type="button"

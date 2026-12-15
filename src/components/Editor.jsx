@@ -41,7 +41,7 @@ export default function Editor({ syncVersion = 0 }) {
             Previewing version from {formatSnapshotTime(previewSnapshot.createdAt)}
             {previewSnapshot.label ? ` · ${previewSnapshot.label}` : ''}
           </span>
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={exitPreview}

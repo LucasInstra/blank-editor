@@ -73,6 +73,7 @@ export default function Counter({ page, sidebarOpen, onToast }) {
 }
 
 function CounterPill({ page, stats, onToast }) {
+  const showFixedToolbar = useStore((s) => s.showFixedToolbar)
   const counterMode = useStore((s) => s.counterMode)
   const setCounterMode = useStore((s) => s.setCounterMode)
   const setPageGoal = useStore((s) => s.setPageGoal)
@@ -144,7 +145,14 @@ function CounterPill({ page, stats, onToast }) {
   }
 
   return (
-    <div className="fixed bottom-4 right-3 z-40 select-none">
+    <div
+      className={clsx(
+        'fixed right-3 z-40 select-none',
+        showFixedToolbar
+          ? 'bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-4'
+          : 'bottom-[calc(1rem+env(safe-area-inset-bottom))]'
+      )}
+    >
       {open && (
         <>
           <button
@@ -201,7 +209,7 @@ function CounterPill({ page, stats, onToast }) {
                   onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
                   placeholder="Set a goal"
                   aria-label="Goal"
-                  className="min-w-0 flex-1 rounded-md border border-zinc-200 bg-white px-2 py-1 text-sm text-zinc-900 outline-none focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                  className="min-w-0 flex-1 rounded-md border border-zinc-200 bg-white px-2 py-1 text-base text-zinc-900 outline-none focus:border-zinc-400 md:text-sm dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
                 />
                 <button
                   type="submit"

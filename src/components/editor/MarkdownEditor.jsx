@@ -303,7 +303,7 @@ export default function MarkdownEditor({ pageId, content }) {
               className="group relative h-16 w-16 overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800"
             >
               <img src={img.src} alt={img.alt} className="h-full w-full object-cover" />
-              <span className="absolute inset-0 flex items-center justify-center bg-black/0 text-transparent transition group-hover:bg-black/45 group-hover:text-white group-focus-visible:bg-black/45 group-focus-visible:text-white">
+              <span className="absolute inset-0 flex items-center justify-center bg-black/25 text-white transition group-hover:bg-black/45 group-hover:text-white group-focus-visible:bg-black/45 group-focus-visible:text-white sm:bg-black/0 sm:text-transparent">
                 <Pencil size={15} />
               </span>
             </button>

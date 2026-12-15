@@ -51,7 +51,7 @@ const headerTextButton =
   'flex h-8 shrink-0 items-center gap-2 rounded-lg px-2 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-50'
 
 const popoverMenu =
-  'absolute right-0 top-full z-50 mt-2 w-56 rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900'
+  'absolute right-0 top-full z-50 mt-2 max-h-[calc(100dvh-4rem)] w-56 overflow-y-auto overscroll-contain rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900'
 
 const popoverRow =
   'flex w-full items-center rounded-md px-3 py-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800/60'
@@ -1014,6 +1014,17 @@ export default function Layout({ children }) {
         />
       )}
 
+      {isFocusMode && (
+        <button
+          type="button"
+          onClick={toggleFocusMode}
+          aria-label="Exit focus mode"
+          className="fixed right-3 top-3 z-[55] flex h-8 items-center rounded-lg border border-zinc-200 bg-white/90 px-2.5 text-xs font-medium text-zinc-600 shadow-sm backdrop-blur-sm transition-colors hover:text-zinc-900 md:hidden dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:text-zinc-50"
+        >
+          Exit focus
+        </button>
+      )}
+
       {showAccountModal && (
         <AccountModal
           onClose={() => setShowAccountModal(false)}
@@ -1072,7 +1083,7 @@ export default function Layout({ children }) {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-20 left-1/2 z-[120] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full border border-zinc-200 bg-white px-4 py-2 text-center text-sm break-words text-zinc-700 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+          className="fixed bottom-[calc(7rem+env(safe-area-inset-bottom))] left-1/2 z-[120] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full border border-zinc-200 bg-white px-4 py-2 text-center text-sm break-words text-zinc-700 shadow-lg md:bottom-20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
         >
           {toast}
         </div>

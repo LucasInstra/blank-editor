@@ -1,8 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { CloudApiError, getPublicShare } from '../lib/cloudApi'
 import { markdownToSafeHtml, titleFromMarkdown } from '../lib/markdown'
 import { usePlainImageOffsets } from '../lib/useImageOffsets'
+
+/** Keep wide tables inside a local horizontal scroller instead of widening the page. */
+function wrapTables(html) {
+  if (!html) return ''
+  return html
+    .replace(/<table(\s[^>]*)?>/gi, '<div class="w-full max-w-full overflow-x-auto">$&')
+    .replace(/<\/table>/gi, '$&</div>')
+}
 
 function useSystemTheme() {
   useEffect(() => {
@@ -18,6 +26,10 @@ function useSystemTheme() {
 export default function SharedPage({ slug }) {
   const [state, setState] = useState({ status: 'loading', share: null })
   const articleRef = usePlainImageOffsets(state.share?.content || '')
+  const html = useMemo(
+    () => wrapTables(markdownToSafeHtml(state.share?.content || '')),
+    [state.share?.content]
+  )
   useSystemTheme()
 
   useEffect(() => {
@@ -74,35 +86,36 @@ export default function SharedPage({ slug }) {
 
   const title =
     state.share.title?.trim() || titleFromMarkdown(state.share.content || '').trim()
-  const html = markdownToSafeHtml(state.share.content || '')
   const updatedLabel = state.share.updatedAt
     ? new Date(state.share.updatedAt).toLocaleDateString()
     : ''
 
   return (
     <div className="min-h-screen bg-[#fbfaf8] text-zinc-800 antialiased dark:bg-zinc-900 dark:text-zinc-200">
-      <main className="mx-auto w-full max-w-[820px] px-6 pb-24 pt-12 sm:px-8 sm:pt-20">
-        <header className="mb-10 flex items-center justify-between gap-4">
+      <main className="mx-auto w-full max-w-[820px] px-5 pb-16 pt-8 sm:px-8 sm:pb-24 sm:pt-20">
+        <header className="mb-8 flex items-center justify-between gap-4 sm:mb-10">
           <a
             href="/"
-            className="inline-flex items-center gap-2 text-sm font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+            className="inline-flex shrink-0 items-center gap-2 text-sm font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
           >
             <ArrowLeft size={15} />
             Padly
           </a>
           {updatedLabel && (
-            <span className="text-xs text-zinc-400 dark:text-zinc-500">{updatedLabel}</span>
+            <span className="min-w-0 truncate text-xs text-zinc-400 dark:text-zinc-500">
+              {updatedLabel}
+            </span>
           )}
         </header>
         {title && (
-          <h1 className="mb-8 text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+          <h1 className="mb-8 break-words text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
             {title}
           </h1>
         )}
         {html ? (
           <article
             ref={articleRef}
-            className="prose-editor preview-content"
+            className="prose-editor preview-content w-full min-w-0 max-w-full break-words"
             dangerouslySetInnerHTML={{ __html: html }}
           />
         ) : (

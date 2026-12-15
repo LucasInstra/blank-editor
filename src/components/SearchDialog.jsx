@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Search } from 'lucide-react'
 import clsx from 'clsx'
 import { useStore } from '../store/useStore'
@@ -36,6 +36,7 @@ function SearchDialogContent({ onClose }) {
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
   const inputRef = useRef(null)
+  const listRef = useRef(null)
 
   const groups = useMemo(
     () => pageSearchGroups(pages, query, { currentPageId: activePageId }),
@@ -43,6 +44,13 @@ function SearchDialogContent({ onClose }) {
   )
   const rows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
   const hasQuery = query.trim().length > 0
+
+  useEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const selected = list.querySelector('[data-selected="true"]')
+    selected?.scrollIntoView({ block: 'nearest' })
+  }, [selectedIndex, rows])
 
   // Focus is trapped inside; first Escape clears the query, the next closes.
   const dialogRef = useModalFocus(onClose, {
@@ -81,7 +89,7 @@ function SearchDialogContent({ onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-start justify-center px-3 pt-[12vh] sm:px-6"
+      className="fixed inset-0 z-[100] flex items-start justify-center px-3 pt-[max(0.75rem,12dvh)] sm:px-6 sm:pt-[12vh]"
       role="dialog"
       aria-modal="true"
       aria-label="Search pages"
@@ -95,9 +103,9 @@ function SearchDialogContent({ onClose }) {
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="relative w-full max-w-[36rem] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
+        className="relative flex max-h-[calc(88dvh-0.75rem)] w-full max-w-[36rem] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
       >
-        <div className="flex items-center gap-3 border-b border-zinc-100 px-4 dark:border-zinc-800">
+        <div className="flex shrink-0 items-center gap-3 border-b border-zinc-100 px-4 dark:border-zinc-800">
           <Search size={16} className="shrink-0 text-zinc-400" />
           <input
             ref={inputRef}
@@ -110,11 +118,12 @@ function SearchDialogContent({ onClose }) {
             onKeyDown={onInputKeyDown}
             placeholder="Search pages"
             aria-label="Search pages"
-            className="w-full bg-transparent py-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100"
+            enterKeyHint="search"
+            className="w-full min-w-0 bg-transparent py-3.5 text-base text-zinc-900 placeholder:text-zinc-400 focus:outline-none sm:text-sm dark:text-zinc-100"
           />
         </div>
 
-        <div className="max-h-[55vh] overflow-y-auto p-1.5">
+        <div ref={listRef} className="min-h-0 max-h-[55dvh] flex-1 overflow-y-auto overscroll-contain p-1.5">
           {rows.length === 0 ? (
             <div className="px-4 py-10 text-center">
               {hasQuery ? (
@@ -148,6 +157,7 @@ function SearchDialogContent({ onClose }) {
                       <li key={`${group.label}-${row.pageId}`}>
                         <button
                           type="button"
+                          data-selected={selected ? 'true' : undefined}
                           onMouseEnter={() => setSelectedIndex(index)}
                           onClick={() => choose(row)}
                           className={clsx(
@@ -178,7 +188,7 @@ function SearchDialogContent({ onClose }) {
           )}
         </div>
 
-        <div className="flex items-center gap-3 border-t border-zinc-100 px-4 py-2 text-[11px] text-zinc-400 dark:border-zinc-800">
+        <div className="flex shrink-0 items-center gap-3 border-t border-zinc-100 px-4 py-2 text-[11px] text-zinc-400 dark:border-zinc-800">
           <span>↑↓ navigate</span>
           <span>↵ open</span>
           <span>esc close</span>

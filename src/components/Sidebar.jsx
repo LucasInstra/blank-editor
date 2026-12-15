@@ -227,7 +227,7 @@ export default function Sidebar({
             }}
             onBlur={commitEditing}
             onClick={(e) => e.stopPropagation()}
-            className="min-w-0 flex-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-xs text-zinc-900 outline-none focus:border-zinc-500 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+            className="min-w-0 flex-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-base text-zinc-900 outline-none focus:border-zinc-500 md:text-xs dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
           />
         ) : (
           <span className="min-w-0 flex-1 truncate" title={page.title?.trim() || 'Untitled'}>
@@ -243,7 +243,7 @@ export default function Sidebar({
               'flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-opacity hover:bg-zinc-300/60 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200',
               menu?.page.id === page.id
                 ? 'opacity-100'
-                : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'
+                : 'opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:focus-visible:opacity-100'
             )}
           >
             <MoreHorizontal size={15} />
@@ -265,7 +265,7 @@ export default function Sidebar({
         className="fixed inset-y-0 left-0 z-[54] flex w-[260px] flex-col border-r border-zinc-200 bg-[#fbfaf8] text-sm text-zinc-900 dark:border-dashed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50"
         data-testid="sidebar"
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 pb-2 pt-12">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3.5 pb-2 pt-12">
           <div className="px-0.5">
             <button
               type="button"
@@ -430,8 +430,16 @@ export default function Sidebar({
               className="fixed inset-0 z-[55] cursor-default"
               onClick={() => setMenu(null)}
             />
-            <div className="fixed z-[56]" style={{ top: menu.top, left: menu.left }}>
+            <div
+              className="fixed z-[56]"
+              style={{
+                top: menu.top,
+                left: menu.left,
+                maxHeight: `calc(100dvh - ${menu.top}px - 8px)`,
+              }}
+            >
               <PageMenu
+                style={{ maxHeight: `calc(100dvh - ${menu.top}px - 8px)` }}
                 page={menu.page}
                 isPinned={Boolean(menu.page.pinnedAt)}
                 onClose={() => setMenu(null)}

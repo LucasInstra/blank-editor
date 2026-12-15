@@ -38,7 +38,7 @@ function InfoDialog({ info, onClose }) {
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="relative w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
+        className="relative max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
       >
         <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">{info.title}</h2>
         <p className="mt-3 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">{info.body}</p>
@@ -74,7 +74,7 @@ export default function WelcomeScreen() {
         role="dialog"
         aria-label="Welcome to Padly"
         data-testid="welcome-panel"
-        className="fixed top-3 right-3 bottom-3 z-[70] flex w-[min(470px,calc(100vw-1.5rem))] flex-col overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl sm:p-8 dark:border-zinc-800 dark:bg-[#1c1c20]"
+        className="fixed top-3 right-3 bottom-3 z-[70] flex w-[min(470px,calc(100vw-1.5rem))] flex-col overflow-y-auto overscroll-contain rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl sm:p-8 dark:border-zinc-800 dark:bg-[#1c1c20]"
       >
         <img
           src="/favicon-filled.svg"
@@ -106,8 +106,8 @@ export default function WelcomeScreen() {
           </p>
         </div>
         <div className="min-h-6 flex-1" />
-        <div className="mt-6 flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900/70">
-          <p className="px-1 text-sm leading-snug text-zinc-700 dark:text-zinc-200">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900/70">
+          <p className="min-w-[8rem] flex-1 px-1 text-sm leading-snug text-zinc-700 dark:text-zinc-200">
             Get focused and write with clarity.
           </p>
           <button

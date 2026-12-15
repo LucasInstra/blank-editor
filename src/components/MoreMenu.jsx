@@ -99,7 +99,7 @@ export default function MoreMenu({ onClose, onOpenShortcuts }) {
     <div
       role="menu"
       aria-label="Settings"
-      className="absolute right-0 top-full z-50 mt-2 w-[230px] overflow-hidden rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
+      className="absolute right-0 top-full z-50 mt-2 max-h-[calc(100dvh-4rem)] w-[230px] overflow-y-auto overscroll-contain rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
     >
       <button
         type="button"

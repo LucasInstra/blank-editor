@@ -35,7 +35,7 @@ import {
 } from '../../lib/imageEditor'
 
 const controlButton =
-  'flex h-8 min-w-8 items-center justify-center rounded-md border px-2 text-zinc-600 transition-colors hover:bg-zinc-50 hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50'
+  'flex h-9 min-w-9 items-center justify-center rounded-md border px-2 text-zinc-600 transition-colors hover:bg-zinc-50 hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:min-w-8 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50'
 const controlBorder = 'border-zinc-200 dark:border-zinc-700'
 const activeBorder = 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/60 dark:bg-blue-500/10 dark:text-blue-300'
 
@@ -322,7 +322,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
 
   return (
     <div
-      className="fixed inset-0 z-[110] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[110] flex items-center justify-center p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Edit image"
@@ -336,9 +336,9 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="relative flex max-h-[92vh] w-full max-w-[900px] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
+        className="relative flex max-h-[92dvh] w-full max-w-[900px] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
       >
-        <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-100 px-3 py-2.5 sm:px-5 sm:py-3.5 dark:border-zinc-800">
           <div className="min-w-0">
             <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-50">
               Edit image
@@ -351,7 +351,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
             type="button"
             onClick={onClose}
             aria-label="Close image editor"
-            className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 sm:h-8 sm:w-8 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
           >
             <X size={17} />
           </button>
@@ -371,8 +371,8 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
             </button>
           </div>
         ) : (
-          <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[minmax(0,1fr)_270px] md:overflow-hidden">
-            <div className="flex min-h-[260px] items-center justify-center bg-zinc-100 p-4 dark:bg-zinc-950/60 md:max-h-[70vh] md:overflow-auto">
+          <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto overscroll-contain md:grid-cols-[minmax(0,1fr)_270px] md:overflow-hidden">
+            <div className="flex min-h-[160px] shrink-0 items-center justify-center bg-zinc-100 p-3 sm:min-h-[220px] sm:p-4 md:min-h-[260px] md:max-h-[70vh] md:overflow-auto">
               {loadState === 'loading' || !image ? (
                 <div className="text-sm text-zinc-400 dark:text-zinc-500">Loading image…</div>
               ) : (
@@ -385,7 +385,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                   onPointerUp={handlePointerUp}
                   onPointerCancel={handlePointerUp}
                 >
-                  <canvas ref={canvasRef} className="block max-h-[54vh] max-w-full rounded-lg" />
+                  <canvas ref={canvasRef} className="block max-h-[40vh] max-w-full rounded-lg sm:max-h-[46vh] md:max-h-[54vh]" />
                   <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-lg">
                     <div
                       className="absolute"
@@ -413,7 +413,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                         data-handle={handle.id}
                         aria-hidden="true"
                         className={clsx(
-                          'pointer-events-auto absolute h-3 w-3 rounded-sm border border-zinc-400 bg-white shadow-sm dark:border-zinc-500',
+                          'pointer-events-auto absolute h-3 w-3 rounded-sm border border-zinc-400 bg-white shadow-sm after:absolute after:-inset-1.5 after:content-[""] dark:border-zinc-500',
                           handle.className
                         )}
                       />
@@ -423,7 +423,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
               )}
             </div>
 
-            <div className="flex min-h-0 flex-col gap-4 overflow-y-auto border-t border-zinc-100 p-4 dark:border-zinc-800 md:border-t-0 md:border-l">
+            <div className="flex min-h-0 flex-col gap-4 border-t border-zinc-100 p-3 sm:p-4 md:overflow-y-auto md:border-t-0 md:border-l dark:border-zinc-800">
               <section>
                 <div className="mb-2 text-[11px] font-semibold tracking-wide text-zinc-400 uppercase dark:text-zinc-500">
                   Transform
@@ -493,7 +493,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                       max={MAX_OUTPUT_EDGE}
                       value={width}
                       onChange={(event) => updateWidth(event.target.value)}
-                      className="w-full rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-sm text-zinc-900 outline-none focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-100"
+                      className="w-full rounded-md border border-zinc-200 bg-white px-2 py-2 text-base text-zinc-900 outline-none focus:border-zinc-400 sm:py-1.5 sm:text-sm dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-100"
                     />
                   </label>
                   <button
@@ -502,7 +502,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                     title={locked ? 'Unlock aspect ratio' : 'Lock aspect ratio'}
                     aria-pressed={locked}
                     onClick={() => setLocked((value) => !value)}
-                    className={clsx(controlButton, locked ? activeBorder : controlBorder, 'h-8 px-2')}
+                    className={clsx(controlButton, locked ? activeBorder : controlBorder, 'px-2')}
                   >
                     {locked ? <Lock size={14} /> : <Unlock size={14} />}
                   </button>
@@ -515,7 +515,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                       max={MAX_OUTPUT_EDGE}
                       value={height}
                       onChange={(event) => updateHeight(event.target.value)}
-                      className="w-full rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-sm text-zinc-900 outline-none focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-100"
+                      className="w-full rounded-md border border-zinc-200 bg-white px-2 py-2 text-base text-zinc-900 outline-none focus:border-zinc-400 sm:py-1.5 sm:text-sm dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-100"
                     />
                   </label>
                 </div>
@@ -538,7 +538,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                         aria-pressed={active}
                         onClick={() => applyPreset(preset)}
                         className={clsx(
-                          'rounded-md border px-2 py-1 text-xs font-medium transition-colors',
+                          'rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors sm:px-2 sm:py-1',
                           active
                             ? activeBorder
                             : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800'
@@ -573,7 +573,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                         step={1}
                         value={value}
                         onChange={(event) => updateAdjustment(control.id, event.target.value)}
-                        className="mt-1 w-full accent-blue-500"
+                        className="mt-1 h-5 w-full accent-blue-500 sm:h-4"
                       />
                     </label>
                   )
@@ -589,14 +589,14 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 px-5 py-3 dark:border-zinc-800">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-zinc-100 px-3 py-2.5 sm:px-5 sm:py-3 dark:border-zinc-800">
           <div className="flex items-center gap-1">
             {onRemove && loadState === 'ready' && (
               <button
                 type="button"
                 onClick={onRemove}
                 disabled={applying}
-                className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/30"
+                className="flex items-center gap-1.5 rounded-md px-2 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50 sm:py-1.5 dark:text-red-400 dark:hover:bg-red-950/30"
               >
                 <Trash2 size={14} />
                 Remove
@@ -607,17 +607,17 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                 type="button"
                 onClick={resetAll}
                 disabled={applying}
-                className="rounded-md px-2 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                className="rounded-md px-2 py-2 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 sm:py-1.5 dark:text-zinc-300 dark:hover:bg-zinc-800"
               >
                 Reset all
               </button>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className="rounded-md border border-zinc-200 px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100 sm:py-1.5 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
               Cancel
             </button>
@@ -625,7 +625,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
               type="button"
               onClick={handleApply}
               disabled={loadState !== 'ready' || applying || !image}
-              className="flex items-center gap-1.5 rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+              className="flex items-center gap-1.5 rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 sm:py-1.5 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
             >
               <Check size={15} />
               {applying ? 'Applying…' : 'Apply'}

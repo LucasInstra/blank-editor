@@ -57,7 +57,7 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
     editorProps: {
       attributes: {
         class:
-          'prose-editor w-full min-h-[60vh] text-zinc-800 dark:text-zinc-200 caret-blue-500 focus:outline-none',
+          'prose-editor w-full min-w-0 max-w-full min-h-[60vh] text-zinc-800 dark:text-zinc-200 caret-blue-500 focus:outline-none [overflow-wrap:anywhere] [&_.tableWrapper]:max-w-full [&_.tableWrapper]:overflow-x-auto [&_.tableWrapper]:overscroll-x-contain',
       },
     },
   })

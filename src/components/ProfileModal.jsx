@@ -54,21 +54,21 @@ export default function ProfileModal({ onClose }) {
         ref={dialogRef}
         tabIndex={-1}
         onSubmit={save}
-        className="relative w-full max-w-[460px] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
+        className="relative flex max-h-[calc(100dvh-2rem)] w-full max-w-[460px] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
       >
-        <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
+        <div className="flex shrink-0 items-center justify-between border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
           <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-50">Profile</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close profile"
-            className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            className="-mr-1 rounded-md p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 sm:mr-0 sm:p-1 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
           >
             <X size={17} />
           </button>
         </div>
 
-        <div className="space-y-4 px-5 py-5">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-5">
           <div className="flex items-center justify-between gap-4">
             <span className="text-sm font-medium text-zinc-700 dark:text-zinc-100">Avatar</span>
             <input
@@ -83,7 +83,7 @@ export default function ProfileModal({ onClose }) {
               onClick={() => fileRef.current?.click()}
               disabled={busy}
               aria-label="Change avatar"
-              className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-zinc-200 bg-zinc-100 text-sm font-medium text-zinc-500 transition hover:opacity-90 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+              className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-zinc-200 bg-zinc-100 text-sm font-medium text-zinc-500 transition hover:opacity-90 sm:h-9 sm:w-9 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
             >
               {avatar ? (
                 <img src={avatar} alt="" className="h-full w-full object-cover" />
@@ -93,30 +93,30 @@ export default function ProfileModal({ onClose }) {
             </button>
           </div>
 
-          <label className="flex items-center justify-between gap-4">
-            <span className="text-sm font-medium text-zinc-700 dark:text-zinc-100">Name</span>
+          <label className="flex items-center justify-between gap-3">
+            <span className="shrink-0 text-sm font-medium text-zinc-700 dark:text-zinc-100">Name</span>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Local"
               maxLength={50}
-              className="h-9 w-[250px] max-w-[65%] rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-100 dark:focus:border-zinc-500"
+              className="h-10 min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-3 text-base text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-400 sm:h-9 sm:w-[250px] sm:flex-none sm:text-sm dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-100 dark:focus:border-zinc-500"
             />
           </label>
         </div>
 
-        <div className="flex justify-end gap-2 px-5 pb-5">
+        <div className="flex shrink-0 justify-end gap-2 px-5 pb-5">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+            className="rounded-lg bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200 sm:py-2 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200"
+            className="rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 sm:py-2 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200"
           >
             Save
           </button>

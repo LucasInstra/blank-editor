@@ -31,7 +31,7 @@ function clampWidth(value) {
 }
 
 function buttonClass(extra = '') {
-  return `flex h-7 min-w-7 items-center justify-center rounded-md text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 ${extra}`
+  return `flex h-10 min-w-10 items-center justify-center rounded-md text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 pointer-fine:h-7 pointer-fine:min-w-7 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 ${extra}`
 }
 
 /**
@@ -129,11 +129,6 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
     window.addEventListener('blank:image-layout', onScrollOrResize)
     editor.on('transaction', onScrollOrResize)
     editor.on('update', onScrollOrResize)
-    let observer = null
-    if (typeof ResizeObserver !== 'undefined' && toolbarRef.current) {
-      observer = new ResizeObserver(() => updateLayout())
-      observer.observe(toolbarRef.current)
-    }
     return () => {
       cancelAnimationFrame(frame)
       window.removeEventListener('scroll', onScrollOrResize, true)
@@ -142,9 +137,26 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
       window.removeEventListener('blank:image-layout', onScrollOrResize)
       editor.off('transaction', onScrollOrResize)
       editor.off('update', onScrollOrResize)
-      observer?.disconnect()
     }
   }, [editor, updateLayout])
+
+  // The toolbar is not in the DOM on the very first render, so measure it and
+  // re-place once it exists (and whenever its wrapped size changes).
+  useLayoutEffect(() => {
+    if (!imageState) return undefined
+    const toolbar = toolbarRef.current
+    if (!toolbar) return undefined
+    const frame = requestAnimationFrame(() => updateLayout())
+    let observer = null
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => updateLayout())
+      observer.observe(toolbar)
+    }
+    return () => {
+      cancelAnimationFrame(frame)
+      observer?.disconnect()
+    }
+  }, [imageState, updateLayout])
 
   const applySize = (width, height) => {
     if (!editor) return
@@ -222,123 +234,130 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
         left: placement?.left ?? -9999,
         visibility: placement ? 'visible' : 'hidden',
       }}
-      className="fixed z-[60] flex max-w-[calc(100vw-1rem)] items-center gap-0.5 overflow-x-auto rounded-lg border border-zinc-200 bg-white px-1.5 py-1 text-zinc-900 shadow-[0_4px_20px_rgba(0,0,0,0.12)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:shadow-[0_4px_20px_rgba(0,0,0,0.4)]"
+      className="fixed z-[60] flex max-w-[calc(100vw-1rem)] flex-col items-center gap-1 rounded-lg border border-zinc-200 bg-white px-1.5 py-1.5 text-zinc-900 shadow-[0_4px_20px_rgba(0,0,0,0.12)] sm:flex-row sm:gap-0.5 sm:py-1 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:shadow-[0_4px_20px_rgba(0,0,0,0.4)]"
       onMouseDown={(event) => {
         if (event.target instanceof HTMLElement && event.target.closest('button')) {
           event.preventDefault()
         }
       }}
     >
-      <button
-        type="button"
-        aria-label="Edit image"
-        title="Edit image"
-        className={buttonClass('gap-1.5 px-2')}
-        onClick={() => window.dispatchEvent(new CustomEvent('blank:edit-image'))}
-      >
-        <SlidersHorizontal size={15} />
-        <span className="hidden text-xs font-medium sm:inline">Edit</span>
-      </button>
-      <span className="mx-1 h-5 w-px bg-zinc-200 dark:bg-zinc-700" aria-hidden="true" />
-      <div className="flex items-center gap-0.5" role="group" aria-label="Image alignment">
+      <div className="flex items-center gap-0.5">
         <button
           type="button"
-          aria-label="Align image left"
-          title="Align left"
-          aria-pressed={imageState.align === 'left'}
-          className={buttonClass(
-            imageState.align === 'left'
-              ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
-              : ''
-          )}
-          onClick={() => applyAlign('left')}
+          aria-label="Edit image"
+          title="Edit image"
+          className={buttonClass('gap-1.5 px-2')}
+          onClick={() => window.dispatchEvent(new CustomEvent('blank:edit-image'))}
         >
-          <AlignLeft size={15} />
+          <SlidersHorizontal size={15} />
+          <span className="hidden text-xs font-medium sm:inline">Edit</span>
+        </button>
+        <span className="mx-1 h-5 w-px bg-zinc-200 dark:bg-zinc-700" aria-hidden="true" />
+        <div className="flex items-center gap-0.5" role="group" aria-label="Image alignment">
+          <button
+            type="button"
+            aria-label="Align image left"
+            title="Align left"
+            aria-pressed={imageState.align === 'left'}
+            className={buttonClass(
+              imageState.align === 'left'
+                ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
+                : ''
+            )}
+            onClick={() => applyAlign('left')}
+          >
+            <AlignLeft size={15} />
+          </button>
+          <button
+            type="button"
+            aria-label="Align image center"
+            title="Align center"
+            aria-pressed={imageState.align === 'center'}
+            className={buttonClass(
+              imageState.align === 'center'
+                ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
+                : ''
+            )}
+            onClick={() => applyAlign('center')}
+          >
+            <AlignCenter size={15} />
+          </button>
+          <button
+            type="button"
+            aria-label="Align image right"
+            title="Align right"
+            aria-pressed={imageState.align === 'right'}
+            className={buttonClass(
+              imageState.align === 'right'
+                ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
+                : ''
+            )}
+            onClick={() => applyAlign('right')}
+          >
+            <AlignRight size={15} />
+          </button>
+        </div>
+      </div>
+      <span
+        className="mx-1 hidden h-5 w-px bg-zinc-200 sm:block dark:bg-zinc-700"
+        aria-hidden="true"
+      />
+      <div className="flex items-center gap-0.5">
+        <button
+          type="button"
+          aria-label="Decrease image width"
+          title="Decrease width"
+          className={buttonClass()}
+          disabled={disabled || imageState.width <= MIN_WIDTH}
+          onClick={() => stepWidth(-1)}
+        >
+          <Minus size={15} />
+        </button>
+        <label className="flex items-center gap-1 rounded-md px-1 text-xs text-zinc-400 dark:text-zinc-500">
+          <span className="sr-only">Image width in pixels</span>
+          <input
+            key={`${pos}-${imageState.width}-${imageState.hasCustomWidth}`}
+            type="number"
+            aria-label="Image width"
+            min={MIN_WIDTH}
+            max={MAX_WIDTH}
+            defaultValue={imageState.width}
+            onFocus={(event) => event.currentTarget.select()}
+            onBlur={(event) => commitInput(event.currentTarget)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                event.currentTarget.blur()
+              } else if (event.key === 'Escape') {
+                event.currentTarget.value = String(imageState.width)
+                event.currentTarget.blur()
+              }
+            }}
+            className="w-16 rounded border border-zinc-200 bg-white px-1.5 py-2 text-right text-base text-zinc-800 outline-none focus:border-zinc-400 pointer-fine:w-14 pointer-fine:py-1 pointer-fine:text-xs dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+          />
+          <span>px</span>
+        </label>
+        <button
+          type="button"
+          aria-label="Increase image width"
+          title="Increase width"
+          className={buttonClass()}
+          disabled={disabled || imageState.width >= MAX_WIDTH}
+          onClick={() => stepWidth(1)}
+        >
+          <Plus size={15} />
         </button>
         <button
           type="button"
-          aria-label="Align image center"
-          title="Align center"
-          aria-pressed={imageState.align === 'center'}
-          className={buttonClass(
-            imageState.align === 'center'
-              ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
-              : ''
-          )}
-          onClick={() => applyAlign('center')}
+          aria-label="Reset image size"
+          title="Reset size"
+          className={buttonClass()}
+          disabled={!imageState.hasCustomWidth}
+          onClick={resetSize}
         >
-          <AlignCenter size={15} />
-        </button>
-        <button
-          type="button"
-          aria-label="Align image right"
-          title="Align right"
-          aria-pressed={imageState.align === 'right'}
-          className={buttonClass(
-            imageState.align === 'right'
-              ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
-              : ''
-          )}
-          onClick={() => applyAlign('right')}
-        >
-          <AlignRight size={15} />
+          <Maximize2 size={14} />
         </button>
       </div>
-      <span className="mx-1 h-5 w-px bg-zinc-200 dark:bg-zinc-700" aria-hidden="true" />
-      <button
-        type="button"
-        aria-label="Decrease image width"
-        title="Decrease width"
-        className={buttonClass()}
-        disabled={disabled || imageState.width <= MIN_WIDTH}
-        onClick={() => stepWidth(-1)}
-      >
-        <Minus size={15} />
-      </button>
-      <label className="flex items-center gap-1 rounded-md px-1 text-xs text-zinc-400 dark:text-zinc-500">
-        <span className="sr-only">Image width in pixels</span>
-        <input
-          key={`${pos}-${imageState.width}-${imageState.hasCustomWidth}`}
-          type="number"
-          aria-label="Image width"
-          min={MIN_WIDTH}
-          max={MAX_WIDTH}
-          defaultValue={imageState.width}
-          onFocus={(event) => event.currentTarget.select()}
-          onBlur={(event) => commitInput(event.currentTarget)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              event.currentTarget.blur()
-            } else if (event.key === 'Escape') {
-              event.currentTarget.value = String(imageState.width)
-              event.currentTarget.blur()
-            }
-          }}
-          className="w-14 rounded border border-zinc-200 bg-white px-1.5 py-1 text-right text-xs text-zinc-800 outline-none focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
-        />
-        <span>px</span>
-      </label>
-      <button
-        type="button"
-        aria-label="Increase image width"
-        title="Increase width"
-        className={buttonClass()}
-        disabled={disabled || imageState.width >= MAX_WIDTH}
-        onClick={() => stepWidth(1)}
-      >
-        <Plus size={15} />
-      </button>
-      <button
-        type="button"
-        aria-label="Reset image size"
-        title="Reset size"
-        className={buttonClass()}
-        disabled={!imageState.hasCustomWidth}
-        onClick={resetSize}
-      >
-        <Maximize2 size={14} />
-      </button>
     </div>
   )
 
