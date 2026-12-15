@@ -45,10 +45,10 @@ function isEditableTarget(target) {
 }
 
 const headerButton =
-  'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 dark:text-zinc-300 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-50'
+  'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition-[color,background-color,opacity] duration-300 hover:bg-zinc-200/60 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 dark:text-zinc-300 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-50'
 
 const headerTextButton =
-  'flex h-8 shrink-0 items-center gap-2 rounded-lg px-2 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-50'
+  'flex h-8 shrink-0 items-center gap-2 rounded-lg px-2 text-sm font-medium text-zinc-600 transition-[color,background-color,opacity] duration-300 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-50'
 
 const popoverMenu =
   'absolute right-0 top-full z-50 mt-2 max-h-[calc(100dvh-4rem)] w-56 overflow-y-auto overscroll-contain rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900'
@@ -668,7 +668,9 @@ export default function Layout({ children }) {
     showToast,
   ])
 
-  // Auto-hide header chrome while typing on wide screens; reveal near the top edge.
+  // Recede the header chrome while typing on wide screens; it stays visible
+  // and clickable as a faint ghost, and returns to full strength on hover,
+  // focus or when the pointer approaches the top edge.
   useEffect(() => {
     if (typeof window === 'undefined') return
     const onKeyDown = (e) => {
@@ -765,7 +767,9 @@ export default function Layout({ children }) {
           className={clsx(
             'fixed left-2.5 top-1.5 z-[55] md:top-[6px]',
             headerButton,
-            chromeHidden && 'pointer-events-none opacity-0'
+            chromeHidden
+              ? 'opacity-70 hover:opacity-100 focus-visible:opacity-100'
+              : 'opacity-100'
           )}
         >
           <PanelLeft size={18} strokeWidth={1.75} />
@@ -796,7 +800,9 @@ export default function Layout({ children }) {
             onFocusCapture={() => setChromeHidden(false)}
             className={clsx(
               'sticky top-0 z-[52] flex h-12 shrink-0 select-none items-center gap-1 bg-[#fbfaf8]/85 px-2.5 backdrop-blur-sm transition-opacity duration-300 dark:bg-zinc-900/85',
-              chromeHidden && !isPreviewing && 'pointer-events-none opacity-0'
+              chromeHidden &&
+                !isPreviewing &&
+                'opacity-55 hover:opacity-100 focus-within:opacity-100'
             )}
           >
             {isPreviewing ? (
