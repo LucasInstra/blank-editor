@@ -1,4 +1,4 @@
-# Write Pad
+# Padly
 
 A minimalist, distraction-free writing app for the browser. No accounts or servers required: just open the site and write. Pages and preferences are saved locally in your browser. Optionally, you can deploy the included Cloudflare Pages project (`padly.pages.dev`) to add GitHub sign-in, multi-device sync and public share links on the free Pages + Functions + D1 plan.
 

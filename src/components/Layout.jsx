@@ -245,7 +245,7 @@ export default function Layout({ children }) {
   // untitled page, filled document icon once the note has a title.
   useEffect(() => {
     const hasTitle = Boolean(tabTitle)
-    document.title = hasTitle ? tabTitle : 'Write Pad'
+    document.title = hasTitle ? tabTitle : 'Padly'
     const icon = document.getElementById('app-favicon')
     if (icon) {
       icon.setAttribute('href', hasTitle ? '/favicon-filled.svg' : '/favicon.svg')

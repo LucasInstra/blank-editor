@@ -1,6 +1,6 @@
 {
-  "name": "Write Pad",
-  "short_name": "Write Pad",
+  "name": "Padly",
+  "short_name": "Padly",
   "description": "A truly simple writing app in your browser.",
   "start_url": "/",
   "display": "standalone",

@@ -28,7 +28,7 @@ export default function SharedPage({ slug }) {
         const title = share
           ? share.title?.trim() || titleFromMarkdown(share.content || '').trim()
           : ''
-        document.title = title || 'Write Pad'
+        document.title = title || 'Padly'
         const icon = document.getElementById('app-favicon')
         if (icon) icon.setAttribute('href', title ? '/favicon-filled.svg' : '/favicon.svg')
       })
@@ -36,7 +36,7 @@ export default function SharedPage({ slug }) {
         if (cancelled) return
         const missing = err instanceof CloudApiError && err.status === 404
         setState({ status: missing ? 'missing' : 'error', share: null })
-        document.title = 'Write Pad'
+        document.title = 'Padly'
       })
     return () => {
       cancelled = true
@@ -64,7 +64,7 @@ export default function SharedPage({ slug }) {
           className="inline-flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
         >
           <ArrowLeft size={15} />
-          Write Pad
+          Padly
         </a>
       </div>
     )
@@ -86,7 +86,7 @@ export default function SharedPage({ slug }) {
             className="inline-flex items-center gap-2 text-sm font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
           >
             <ArrowLeft size={15} />
-            Write Pad
+            Padly
           </a>
           {updatedLabel && (
             <span className="text-xs text-zinc-400 dark:text-zinc-500">{updatedLabel}</span>
@@ -110,7 +110,7 @@ export default function SharedPage({ slug }) {
             href="/"
             className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
           >
-            Start writing in Write Pad
+            Start writing in Padly
           </a>
         </footer>
       </main>

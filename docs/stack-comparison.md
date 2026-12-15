@@ -1,7 +1,7 @@
-# Stack comparison: blank.page vs Write Pad
+# Stack comparison: blank.page vs Padly
 
 Study of blank.page's public bundles (build `7c0c86c`, Dec 2026) compared with the
-local-first stack of Write Pad (this repository). The goal was to port what is
+local-first stack of Padly (this repository). The goal was to port what is
 better on their side, and adopt anything better than both where it fits a
 no-backend app.
 
