@@ -42,8 +42,8 @@
       <stop offset="1" stop-color="#000000" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#8F939C"/>
-      <stop offset="1" stop-color="#6F737D"/>
+      <stop offset="0" stop-color="#CACCD2"/>
+      <stop offset="1" stop-color="#B4B7BE"/>
     </linearGradient>
     <filter id="padShadow" x="-25%" y="-25%" width="150%" height="160%">
       <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000000" flood-opacity="0.45"/>
@@ -66,9 +66,9 @@
       <rect x="96" y="142" width="320" height="4" fill="url(#ridge)"/>
       <rect x="96" y="146" width="320" height="1.5" fill="#FFFFFF" fill-opacity="0.9"/>
       <rect x="96" y="147.5" width="320" height="14" fill="url(#crease)"/>
-      <rect x="130" y="212" width="248" height="34" rx="17" fill="url(#bar)"/>
-      <rect x="130" y="264" width="198" height="34" rx="17" fill="url(#bar)"/>
-      <rect x="130" y="316" width="146" height="34" rx="17" fill="url(#bar)"/>
+      <rect x="136" y="212" width="226" height="24" rx="12" fill="url(#bar)"/>
+      <rect x="136" y="260" width="184" height="24" rx="12" fill="url(#bar)"/>
+      <rect x="136" y="308" width="134" height="24" rx="12" fill="url(#bar)"/>
     </g>
   </g>
 </svg>
