@@ -770,7 +770,7 @@ export default function Layout({ children }) {
             'fixed left-2.5 top-1.5 z-[55] md:top-[6px]',
             headerButton,
             chromeHidden
-              ? 'opacity-[0.85] hover:opacity-100 focus-visible:opacity-100'
+              ? 'opacity-30 hover:opacity-100 focus-visible:opacity-100'
               : 'opacity-100'
           )}
         >
@@ -804,7 +804,7 @@ export default function Layout({ children }) {
               'sticky top-0 z-[52] flex h-12 shrink-0 select-none items-center gap-1 bg-[#fbfaf8]/85 px-2.5 backdrop-blur-sm transition-opacity duration-300 dark:bg-zinc-900/85',
               chromeHidden &&
                 !isPreviewing &&
-                'opacity-80 hover:opacity-100 focus-within:opacity-100'
+                'opacity-30 hover:opacity-100 focus-within:opacity-100'
             )}
           >
             {isPreviewing ? (
@@ -912,9 +912,6 @@ export default function Layout({ children }) {
                   className={clsx(
                     headerButton,
                     'relative z-10',
-                    collapseShare &&
-                      !showMoreMenu &&
-                      'scale-[1.08] bg-zinc-200/60 dark:bg-zinc-800/80',
                     showMoreMenu &&
                       'bg-zinc-200/70 text-zinc-900 dark:bg-zinc-800/70 dark:text-zinc-50'
                   )}
