@@ -33,19 +33,23 @@ function parseHtmlImage(raw) {
   if (!attrs.src) return null
   const width = Number(attrs.width)
   const height = Number(attrs.height)
+  const align = attrs['data-align'] === 'center' || attrs['data-align'] === 'right' ? attrs['data-align'] : undefined
   return {
     alt: attrs.alt || '',
     src: attrs.src,
     width: Number.isFinite(width) && width > 0 ? Math.round(width) : undefined,
     height: Number.isFinite(height) && height > 0 ? Math.round(height) : undefined,
+    align,
   }
 }
 
-export function markdownImageMarkup(src, alt = '', { width, height } = {}) {
-  if (width || height) {
+export function markdownImageMarkup(src, alt = '', { width, height, align } = {}) {
+  const hasAlign = align === 'center' || align === 'right'
+  if (width || height || hasAlign) {
     const attrs = [`src="${escapeHtmlAttr(src)}"`, `alt="${escapeHtmlAttr(alt)}"`]
     if (width) attrs.push(`width="${Math.round(Number(width))}"`)
     if (height) attrs.push(`height="${Math.round(Number(height))}"`)
+    if (hasAlign) attrs.push(`data-align="${align}"`)
     return `<img ${attrs.join(' ')} />`
   }
   return `![${safeImageAlt(alt)}](${src})`
@@ -81,6 +85,7 @@ export function findMarkdownImages(markdown) {
       src: parsed.src,
       width: parsed.width,
       height: parsed.height,
+      align: parsed.align,
       raw: match[0],
       kind: 'html',
     })
@@ -106,6 +111,7 @@ export function replaceMarkdownImage(markdown, target, newSrc, newAlt) {
   const replacement = markdownImageMarkup(newSrc, alt, {
     width: target.width,
     height: target.height,
+    align: target.align,
   })
   if (targetMatchesRange(text, target)) {
     return text.slice(0, target.start) + replacement + text.slice(target.end)

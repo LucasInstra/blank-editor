@@ -108,6 +108,8 @@ export function wrapHtmlDocument(title, bodyHtml, pageWidth = 'standard') {
       margin: 0.85em 0;
       border-radius: 0.25rem;
     }
+    img[data-align="center"] { margin-left: auto; margin-right: auto; }
+    img[data-align="right"] { margin-left: auto; margin-right: 0; }
     mark {
       background: #fef08a;
       border-radius: 0.15em;

@@ -5,9 +5,22 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value))
 }
 
+/** Which side of the image a pointer click prefers (null if outside the image). */
+export function preferredPlacementForPointer(imageRect, pointerY) {
+  if (
+    Number.isFinite(pointerY) &&
+    pointerY >= imageRect.top &&
+    pointerY <= imageRect.bottom
+  ) {
+    return pointerY < imageRect.top + imageRect.height / 2 ? 'above' : 'below'
+  }
+  return null
+}
+
 /**
  * Place a floating image toolbar above or below the image.
- * - With a pointer inside the image, the toolbar opens on the pointer's half.
+ * - `preferredPlacement` keeps the side chosen on click stable while the image
+ *   is resized; without it, the pointer's half decides.
  * - If that side lacks room (or the image is near a viewport edge), it flips.
  * - The result is clamped so the toolbar stays inside the viewport.
  */
@@ -15,6 +28,7 @@ export function computeImageToolbarPosition({
   imageRect,
   toolbarSize,
   pointerY,
+  preferredPlacement = null,
   viewportWidth,
   viewportHeight,
   gap = TOOLBAR_GAP,
@@ -25,13 +39,12 @@ export function computeImageToolbarPosition({
   const spaceAbove = imageRect.top - margin
   const spaceBelow = viewportHeight - imageRect.bottom - margin
 
-  let placement = 'below'
-  if (
-    Number.isFinite(pointerY) &&
-    pointerY >= imageRect.top &&
-    pointerY <= imageRect.bottom
-  ) {
-    placement = pointerY < imageRect.top + imageRect.height / 2 ? 'above' : 'below'
+  let placement =
+    preferredPlacement === 'above' || preferredPlacement === 'below'
+      ? preferredPlacement
+      : 'below'
+  if (!preferredPlacement) {
+    placement = preferredPlacementForPointer(imageRect, pointerY) || 'below'
   }
 
   const needed = toolbarHeight + gap

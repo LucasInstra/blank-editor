@@ -1,7 +1,18 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Maximize2, Minus, Plus, SlidersHorizontal } from 'lucide-react'
-import { computeImageToolbarPosition } from '../../lib/imageToolbar'
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Maximize2,
+  Minus,
+  Plus,
+  SlidersHorizontal,
+} from 'lucide-react'
+import {
+  computeImageToolbarPosition,
+  preferredPlacementForPointer,
+} from '../../lib/imageToolbar'
 
 const MIN_WIDTH = 64
 const MAX_WIDTH = 2400
@@ -24,6 +35,8 @@ function buttonClass(extra = '') {
  */
 export default function ImageContextToolbar({ editor, pos, pointerY }) {
   const toolbarRef = useRef(null)
+  const preferredPlacementRef = useRef(null)
+  const lastPointerYRef = useRef(undefined)
   const [placement, setPlacement] = useState(null)
   const [imageState, setImageState] = useState(null)
 
@@ -42,9 +55,12 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
     const ratio = naturalWidth > 0 && naturalHeight > 0 ? naturalHeight / naturalWidth : 1
     const width = attrWidth || Math.round(rect.width)
     const height = attrHeight || Math.round(width * ratio)
+    const align =
+      node.attrs.align === 'center' || node.attrs.align === 'right' ? node.attrs.align : 'left'
     return {
       width,
       height: Math.round(height),
+      align,
       naturalWidth,
       naturalHeight,
       hasCustomWidth: Boolean(attrWidth),
@@ -67,6 +83,7 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
         previous &&
         previous.width === next.width &&
         previous.height === next.height &&
+        previous.align === next.align &&
         previous.hasCustomWidth === next.hasCustomWidth &&
         previous.rect.top === next.rect.top &&
         previous.rect.left === next.rect.left &&
@@ -77,14 +94,19 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
       }
       return next
     })
+    if (lastPointerYRef.current !== pointerY) {
+      lastPointerYRef.current = pointerY
+      preferredPlacementRef.current = preferredPlacementForPointer(next.rect, pointerY)
+    }
     const toolbar = toolbarRef.current
     const toolbarSize = toolbar
       ? { width: toolbar.offsetWidth, height: toolbar.offsetHeight }
-      : { width: 300, height: 36 }
+      : { width: 340, height: 36 }
     const nextPlacement = computeImageToolbarPosition({
       imageRect: next.rect,
       toolbarSize,
       pointerY,
+      preferredPlacement: preferredPlacementRef.current,
       viewportWidth: window.innerWidth,
       viewportHeight: window.innerHeight,
     })
@@ -152,6 +174,12 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
     applySize(null, null)
   }
 
+  const applyAlign = (align) => {
+    if (!editor) return
+    editor.chain().setNodeSelection(pos).updateAttributes('image', { align }).run()
+    updateLayout()
+  }
+
   const commitInput = (input) => {
     if (!imageState) return
     const width = clampWidth(input.value)
@@ -177,7 +205,7 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
         left: placement?.left ?? -9999,
         visibility: placement ? 'visible' : 'hidden',
       }}
-      className="fixed z-[60] flex items-center gap-0.5 rounded-lg border border-zinc-200 bg-white px-1.5 py-1 text-zinc-900 shadow-[0_4px_20px_rgba(0,0,0,0.12)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:shadow-[0_4px_20px_rgba(0,0,0,0.4)]"
+      className="fixed z-[60] flex max-w-[calc(100vw-1rem)] items-center gap-0.5 overflow-x-auto rounded-lg border border-zinc-200 bg-white px-1.5 py-1 text-zinc-900 shadow-[0_4px_20px_rgba(0,0,0,0.12)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:shadow-[0_4px_20px_rgba(0,0,0,0.4)]"
       onMouseDown={(event) => {
         if (event.target instanceof HTMLElement && event.target.closest('button')) {
           event.preventDefault()
@@ -194,6 +222,51 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
         <SlidersHorizontal size={15} />
         <span className="hidden text-xs font-medium sm:inline">Edit</span>
       </button>
+      <span className="mx-1 h-5 w-px bg-zinc-200 dark:bg-zinc-700" aria-hidden="true" />
+      <div className="flex items-center gap-0.5" role="group" aria-label="Image alignment">
+        <button
+          type="button"
+          aria-label="Align image left"
+          title="Align left"
+          aria-pressed={imageState.align === 'left'}
+          className={buttonClass(
+            imageState.align === 'left'
+              ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
+              : ''
+          )}
+          onClick={() => applyAlign('left')}
+        >
+          <AlignLeft size={15} />
+        </button>
+        <button
+          type="button"
+          aria-label="Align image center"
+          title="Align center"
+          aria-pressed={imageState.align === 'center'}
+          className={buttonClass(
+            imageState.align === 'center'
+              ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
+              : ''
+          )}
+          onClick={() => applyAlign('center')}
+        >
+          <AlignCenter size={15} />
+        </button>
+        <button
+          type="button"
+          aria-label="Align image right"
+          title="Align right"
+          aria-pressed={imageState.align === 'right'}
+          className={buttonClass(
+            imageState.align === 'right'
+              ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
+              : ''
+          )}
+          onClick={() => applyAlign('right')}
+        >
+          <AlignRight size={15} />
+        </button>
+      </div>
       <span className="mx-1 h-5 w-px bg-zinc-200 dark:bg-zinc-700" aria-hidden="true" />
       <button
         type="button"

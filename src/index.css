@@ -214,6 +214,16 @@
     border-radius: 0.25rem;
   }
 
+  .prose-editor img[data-align='center'] {
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .prose-editor img[data-align='right'] {
+    margin-left: auto;
+    margin-right: 0;
+  }
+
   .ProseMirror img {
     cursor: pointer;
   }
@@ -221,6 +231,14 @@
   .ProseMirror [data-resize-container] {
     margin: 0.85em 0;
     max-width: 100%;
+  }
+
+  .ProseMirror [data-resize-container]:has(> [data-resize-wrapper] > img[data-align='center']) {
+    justify-content: center;
+  }
+
+  .ProseMirror [data-resize-container]:has(> [data-resize-wrapper] > img[data-align='right']) {
+    justify-content: flex-end;
   }
 
   .ProseMirror [data-resize-wrapper] {

@@ -56,16 +56,35 @@ function escapeHtmlAttr(value) {
 // Images with an explicit display size are stored as <img width height> in
 // Markdown; unsized images keep standard ![alt](src) syntax.
 const ResizableImage = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      align: {
+        default: 'left',
+        parseHTML: (element) => {
+          const value = element.getAttribute('data-align')
+          return value === 'center' || value === 'right' ? value : 'left'
+        },
+        renderHTML: (attributes) => {
+          const align = attributes.align
+          return align === 'center' || align === 'right' ? { 'data-align': align } : {}
+        },
+      },
+    }
+  },
   renderMarkdown(node) {
     const src = node?.attrs?.src ?? ''
     const alt = node?.attrs?.alt ?? ''
     const title = node?.attrs?.title ?? ''
     const width = node?.attrs?.width
     const height = node?.attrs?.height
-    if (width || height) {
+    const align = node?.attrs?.align
+    const hasAlign = align === 'center' || align === 'right'
+    if (width || height || hasAlign) {
       const attrs = [`src="${escapeHtmlAttr(src)}"`, `alt="${escapeHtmlAttr(alt)}"`]
       if (width) attrs.push(`width="${Math.round(Number(width))}"`)
       if (height) attrs.push(`height="${Math.round(Number(height))}"`)
+      if (hasAlign) attrs.push(`data-align="${align}"`)
       if (title) attrs.push(`title="${escapeHtmlAttr(title)}"`)
       return `<img ${attrs.join(' ')} />`
     }

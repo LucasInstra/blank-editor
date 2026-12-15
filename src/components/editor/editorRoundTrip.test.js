@@ -54,13 +54,16 @@ describe('rich-text Markdown round trip', () => {
     expect(markdownToSafeHtml(out)).toContain('<u>under</u>')
   })
 
-  it('round-trips resized images as HTML img tags with width and height', () => {
+  it('round-trips resized and aligned images as HTML img tags', () => {
     const markdown =
-      '<img src="data:image/png;base64,AAAA" alt="diagram" width="300" height="200" />'
+      '<img src="data:image/png;base64,AAAA" alt="diagram" width="300" height="200" data-align="center" />'
     const out = roundTrip(markdown)
     expect(out).toContain('width="300"')
     expect(out).toContain('height="200"')
     expect(out).toContain('alt="diagram"')
-    expect(markdownToSafeHtml(out)).toContain('width="300"')
+    expect(out).toContain('data-align="center"')
+    const html = markdownToSafeHtml(out)
+    expect(html).toContain('width="300"')
+    expect(html).toContain('data-align="center"')
   })
 })

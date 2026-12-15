@@ -156,8 +156,8 @@ describe('markdown image helpers', () => {
     expect(findMarkdownImages('no images')).toEqual([])
   })
 
-  it('finds and preserves resized HTML img tags', () => {
-    const html = `<img src="${src}" alt="diagram" width="300" height="200" />`
+  it('finds and preserves resized and aligned HTML img tags', () => {
+    const html = `<img src="${src}" alt="diagram" width="300" height="200" data-align="center" />`
     const markdown = `Before\n\n${html}\n\nAfter`
     const images = findMarkdownImages(markdown)
     expect(images).toHaveLength(1)
@@ -167,11 +167,14 @@ describe('markdown image helpers', () => {
       src,
       width: 300,
       height: 200,
+      align: 'center',
     })
-    expect(markdownImageMarkup(src, 'diagram', { width: 300, height: 200 })).toBe(html)
+    expect(
+      markdownImageMarkup(src, 'diagram', { width: 300, height: 200, align: 'center' })
+    ).toBe(html)
     const replaced = replaceMarkdownImage(markdown, images[0], 'data:image/webp;base64,BBBB')
     expect(replaced).toContain(
-      '<img src="data:image/webp;base64,BBBB" alt="diagram" width="300" height="200" />'
+      '<img src="data:image/webp;base64,BBBB" alt="diagram" width="300" height="200" data-align="center" />'
     )
     expect(removeMarkdownImage(markdown, images[0])).toBe('Before\n\nAfter')
   })
