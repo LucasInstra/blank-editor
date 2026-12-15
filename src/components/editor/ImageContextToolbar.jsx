@@ -13,6 +13,7 @@ import {
   computeImageToolbarPosition,
   preferredPlacementForPointer,
 } from '../../lib/imageToolbar'
+import { alignToOffset, normalizeImageOffset, offsetToAlign } from '../../lib/imageOffset'
 
 const MIN_WIDTH = 64
 const MAX_WIDTH = 2400
@@ -55,11 +56,12 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
     const ratio = naturalWidth > 0 && naturalHeight > 0 ? naturalHeight / naturalWidth : 1
     const width = attrWidth || Math.round(rect.width)
     const height = attrHeight || Math.round(width * ratio)
-    const align =
-      node.attrs.align === 'center' || node.attrs.align === 'right' ? node.attrs.align : 'left'
+    const offset = normalizeImageOffset(node.attrs.offset)
+    const align = offsetToAlign(offset)
     return {
       width,
       height: Math.round(height),
+      offset,
       align,
       naturalWidth,
       naturalHeight,
@@ -176,7 +178,11 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
 
   const applyAlign = (align) => {
     if (!editor) return
-    editor.chain().setNodeSelection(pos).updateAttributes('image', { align }).run()
+    editor
+      .chain()
+      .setNodeSelection(pos)
+      .updateAttributes('image', { offset: alignToOffset(align) })
+      .run()
     updateLayout()
   }
 

@@ -1,3 +1,5 @@
+import { normalizeImageOffset } from './imageOffset'
+
 const MARKDOWN_IMAGE_RE = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g
 const HTML_IMAGE_RE = /<img\b[^>]*>/gi
 const HTML_ATTR_RE = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>`]+))/g
@@ -33,23 +35,39 @@ function parseHtmlImage(raw) {
   if (!attrs.src) return null
   const width = Number(attrs.width)
   const height = Number(attrs.height)
-  const align = attrs['data-align'] === 'center' || attrs['data-align'] === 'right' ? attrs['data-align'] : undefined
+  const rawOffset = attrs['data-offset']
+  let offset = 0
+  if (rawOffset != null && Number.isFinite(Number(rawOffset))) {
+    offset = normalizeImageOffset(Number(rawOffset))
+  } else if (attrs['data-align'] === 'center') {
+    offset = 0.5
+  } else if (attrs['data-align'] === 'right') {
+    offset = 1
+  }
+  const align = offset === 0.5 ? 'center' : offset === 1 ? 'right' : undefined
   return {
     alt: attrs.alt || '',
     src: attrs.src,
     width: Number.isFinite(width) && width > 0 ? Math.round(width) : undefined,
     height: Number.isFinite(height) && height > 0 ? Math.round(height) : undefined,
+    offset,
     align,
   }
 }
 
-export function markdownImageMarkup(src, alt = '', { width, height, align } = {}) {
-  const hasAlign = align === 'center' || align === 'right'
-  if (width || height || hasAlign) {
+export function markdownImageMarkup(src, alt = '', { width, height, align, offset } = {}) {
+  const resolvedOffset = normalizeImageOffset(
+    offset !== undefined ? offset : align === 'center' ? 0.5 : align === 'right' ? 1 : 0
+  )
+  if (width || height || resolvedOffset > 0) {
     const attrs = [`src="${escapeHtmlAttr(src)}"`, `alt="${escapeHtmlAttr(alt)}"`]
     if (width) attrs.push(`width="${Math.round(Number(width))}"`)
     if (height) attrs.push(`height="${Math.round(Number(height))}"`)
-    if (hasAlign) attrs.push(`data-align="${align}"`)
+    if (resolvedOffset === 0.5) attrs.push('data-align="center"')
+    else if (resolvedOffset === 1) attrs.push('data-align="right"')
+    else if (resolvedOffset > 0) {
+      attrs.push(`data-offset="${Math.round(resolvedOffset * 100) / 100}"`)
+    }
     return `<img ${attrs.join(' ')} />`
   }
   return `![${safeImageAlt(alt)}](${src})`
@@ -85,6 +103,7 @@ export function findMarkdownImages(markdown) {
       src: parsed.src,
       width: parsed.width,
       height: parsed.height,
+      offset: parsed.offset,
       align: parsed.align,
       raw: match[0],
       kind: 'html',
@@ -111,6 +130,7 @@ export function replaceMarkdownImage(markdown, target, newSrc, newAlt) {
   const replacement = markdownImageMarkup(newSrc, alt, {
     width: target.width,
     height: target.height,
+    offset: target.offset,
     align: target.align,
   })
   if (targetMatchesRange(text, target)) {

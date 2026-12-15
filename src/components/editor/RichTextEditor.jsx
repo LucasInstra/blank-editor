@@ -14,6 +14,7 @@ import EmojiPicker from './EmojiPicker'
 import LinkDialog from './LinkDialog'
 import ImageEditorDialog from './ImageEditorDialog'
 import ImageContextToolbar from './ImageContextToolbar'
+import { applyEditorImageOffsets } from '../../lib/imageOffset'
 
 const SLASH_HINT_KEY = 'blank-editor-slash-hint'
 
@@ -190,6 +191,47 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
     document.addEventListener('pointerdown', onPointerDown, true)
     return () => document.removeEventListener('pointerdown', onPointerDown, true)
   }, [imageSelection])
+
+  // Keep horizontal image offsets laid out across width changes and edits.
+  useEffect(() => {
+    if (!editor) return undefined
+    let frame = null
+    let observer = null
+    const apply = () => {
+      frame = null
+      applyEditorImageOffsets(editor)
+    }
+    const schedule = () => {
+      if (frame != null) return
+      frame = requestAnimationFrame(apply)
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name !== 'image' || !observer) return true
+        const dom = editor.view.nodeDOM(pos)
+        const container = dom?.matches?.('[data-resize-container]')
+          ? dom
+          : dom?.closest?.('[data-resize-container]') || dom?.querySelector?.('[data-resize-container]')
+        const wrapper = container?.querySelector?.('[data-resize-wrapper]')
+        if (container) observer.observe(container)
+        if (wrapper) observer.observe(wrapper)
+        return true
+      })
+    }
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(schedule)
+      observer.observe(editor.view.dom)
+    }
+    schedule()
+    editor.on('transaction', schedule)
+    editor.on('update', schedule)
+    window.addEventListener('resize', schedule)
+    return () => {
+      if (frame != null) cancelAnimationFrame(frame)
+      editor.off('transaction', schedule)
+      editor.off('update', schedule)
+      window.removeEventListener('resize', schedule)
+      observer?.disconnect()
+    }
+  }, [editor])
 
   const handleEditorDoubleClick = useCallback(
     (event) => {
@@ -572,7 +614,11 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
     <div
       className="relative"
       onDoubleClick={handleEditorDoubleClick}
-      onPointerDownCapture={(event) => setImagePointerY(event.clientY)}
+      onPointerDownCapture={(event) => {
+        const target = event.target
+        if (target instanceof Element && target.closest('[data-image-toolbar]')) return
+        setImagePointerY(event.clientY)
+      }}
     >
       {showFixedToolbar && <FixedToolbar editor={editor} />}
       <EditorContent editor={editor} />

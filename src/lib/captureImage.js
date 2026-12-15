@@ -1,5 +1,6 @@
 import { Editor } from '@tiptap/core'
 import { editorExtensions } from '../components/editor/extensions'
+import { applyEditorImageOffsets } from './imageOffset'
 
 function remPx(rem) {
   const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
@@ -88,6 +89,8 @@ export async function capturePageJpeg(page, pageWidth = 'standard', options = {}
   })
 
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  applyEditorImageOffsets(editor)
+  await new Promise((resolve) => requestAnimationFrame(resolve))
 
   const height = Math.ceil(Math.max(host.scrollHeight, host.offsetHeight, marginPx * 2 + 1))
 

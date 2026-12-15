@@ -66,4 +66,13 @@ describe('rich-text Markdown round trip', () => {
     expect(html).toContain('width="300"')
     expect(html).toContain('data-align="center"')
   })
+
+  it('round-trips free horizontal image offsets', () => {
+    const markdown =
+      '<img src="data:image/png;base64,AAAA" alt="diagram" width="300" height="200" data-offset="0.37" />'
+    const out = roundTrip(markdown)
+    expect(out).toContain('width="300"')
+    expect(out).toContain('data-offset="0.37"')
+    expect(markdownToSafeHtml(out)).toContain('data-offset="0.37"')
+  })
 })

@@ -178,4 +178,22 @@ describe('markdown image helpers', () => {
     )
     expect(removeMarkdownImage(markdown, images[0])).toBe('Before\n\nAfter')
   })
+
+  it('stores free horizontal offsets and preserves them when replacing the image', () => {
+    const html = `<img src="${src}" alt="diagram" width="300" height="200" data-offset="0.37" />`
+    const markdown = `Before\n\n${html}\n\nAfter`
+    const images = findMarkdownImages(markdown)
+    expect(images).toHaveLength(1)
+    expect(images[0]).toMatchObject({
+      offset: 0.37,
+      align: undefined,
+      width: 300,
+      height: 200,
+    })
+    expect(
+      markdownImageMarkup(src, 'diagram', { width: 300, height: 200, offset: 0.37 })
+    ).toBe(html)
+    const replaced = replaceMarkdownImage(markdown, images[0], 'data:image/webp;base64,BBBB')
+    expect(replaced).toContain('data-offset="0.37"')
+  })
 })

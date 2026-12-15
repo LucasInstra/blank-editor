@@ -248,6 +248,11 @@
   .ProseMirror [data-resize-wrapper] > img {
     margin: 0;
     height: auto !important;
+    cursor: grab;
+  }
+
+  .ProseMirror [data-resize-wrapper] > img:active {
+    cursor: grabbing;
   }
 
   .ProseMirror [data-resize-handle] {

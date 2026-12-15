@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { CloudApiError, getPublicShare } from '../lib/cloudApi'
 import { markdownToSafeHtml, titleFromMarkdown } from '../lib/markdown'
+import { usePlainImageOffsets } from '../lib/useImageOffsets'
 
 function useSystemTheme() {
   useEffect(() => {
@@ -16,6 +17,7 @@ function useSystemTheme() {
 
 export default function SharedPage({ slug }) {
   const [state, setState] = useState({ status: 'loading', share: null })
+  const articleRef = usePlainImageOffsets(state.share?.content || '')
   useSystemTheme()
 
   useEffect(() => {
@@ -99,6 +101,7 @@ export default function SharedPage({ slug }) {
         )}
         {html ? (
           <article
+            ref={articleRef}
             className="prose-editor preview-content"
             dangerouslySetInnerHTML={{ __html: html }}
           />

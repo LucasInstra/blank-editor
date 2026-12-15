@@ -13,6 +13,8 @@ import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import Image from '@tiptap/extension-image'
 import { Extension } from '@tiptap/core'
+import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
+import { normalizeImageOffset, offsetAttributes } from '../../lib/imageOffset'
 import { pasteWithoutFormatting } from './pastePlain'
 import { ImagePasteDrop } from './imagePasteDrop'
 import { ModeSwitchHistory } from './modeSwitchHistory'
@@ -59,16 +61,19 @@ const ResizableImage = Image.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
-      align: {
-        default: 'left',
+      offset: {
+        default: 0,
         parseHTML: (element) => {
-          const value = element.getAttribute('data-align')
-          return value === 'center' || value === 'right' ? value : 'left'
+          const rawOffset = element.getAttribute('data-offset')
+          if (rawOffset != null && Number.isFinite(Number(rawOffset))) {
+            return normalizeImageOffset(Number(rawOffset))
+          }
+          const align = element.getAttribute('data-align')
+          if (align === 'center') return 0.5
+          if (align === 'right') return 1
+          return 0
         },
-        renderHTML: (attributes) => {
-          const align = attributes.align
-          return align === 'center' || align === 'right' ? { 'data-align': align } : {}
-        },
+        renderHTML: (attributes) => offsetAttributes(attributes.offset),
       },
     }
   },
@@ -78,13 +83,14 @@ const ResizableImage = Image.extend({
     const title = node?.attrs?.title ?? ''
     const width = node?.attrs?.width
     const height = node?.attrs?.height
-    const align = node?.attrs?.align
-    const hasAlign = align === 'center' || align === 'right'
-    if (width || height || hasAlign) {
+    const offset = normalizeImageOffset(node?.attrs?.offset)
+    if (width || height || offset > 0) {
       const attrs = [`src="${escapeHtmlAttr(src)}"`, `alt="${escapeHtmlAttr(alt)}"`]
       if (width) attrs.push(`width="${Math.round(Number(width))}"`)
       if (height) attrs.push(`height="${Math.round(Number(height))}"`)
-      if (hasAlign) attrs.push(`data-align="${align}"`)
+      for (const [key, value] of Object.entries(offsetAttributes(offset))) {
+        attrs.push(`${key}="${escapeHtmlAttr(value)}"`)
+      }
       if (title) attrs.push(`title="${escapeHtmlAttr(title)}"`)
       return `<img ${attrs.join(' ')} />`
     }
@@ -99,6 +105,117 @@ const ResizableImage = Image.extend({
     minWidth: 64,
     minHeight: 40,
     alwaysPreserveAspectRatio: true,
+  },
+})
+
+function findImageHit(view, target) {
+  if (!(target instanceof Element)) return null
+  if (target.closest('[data-resize-handle]')) return null
+  const img = target.closest('.ProseMirror [data-resize-container] img, .ProseMirror img')
+  if (!img) return null
+  let hit = null
+  view.state.doc.descendants((node, pos) => {
+    if (hit) return false
+    if (node.type.name === 'image') {
+      const dom = view.nodeDOM(pos)
+      const nodeImg = dom?.matches?.('img') ? dom : dom?.querySelector?.('img')
+      if (dom === img || nodeImg === img || dom?.contains?.(img)) {
+        hit = { pos, node, img }
+        return false
+      }
+    }
+    return true
+  })
+  return hit
+}
+
+/** Drag the selected image horizontally to place it anywhere between the margins. */
+const ImageMoveDrag = Extension.create({
+  name: 'imageMoveDrag',
+  addProseMirrorPlugins() {
+    let lastClick = null
+    return [
+      new Plugin({
+        key: new PluginKey('imageMoveDrag'),
+        props: {
+          handleDOMEvents: {
+            mousedown(view, event) {
+              if (event.button !== 0) return false
+              const hit = findImageHit(view, event.target)
+              if (!hit) {
+                lastClick = null
+                return false
+              }
+              const container = hit.img.closest('[data-resize-container]')
+              const wrapper = container?.querySelector('[data-resize-wrapper]')
+              if (!container || !wrapper) return false
+              const now = Date.now()
+              const selectImage = () => {
+                const selection = view.state.selection
+                if (!(selection instanceof NodeSelection) || selection.from !== hit.pos) {
+                  view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, hit.pos)))
+                }
+                view.focus()
+              }
+              const isDoubleClick =
+                event.detail >= 2 ||
+                (lastClick &&
+                  lastClick.pos === hit.pos &&
+                  now - lastClick.time < 400 &&
+                  Math.hypot(event.clientX - lastClick.x, event.clientY - lastClick.y) < 6)
+              if (isDoubleClick) {
+                lastClick = null
+                event.preventDefault()
+                selectImage()
+                window.dispatchEvent(new CustomEvent('blank:edit-image'))
+                return true
+              }
+              lastClick = { pos: hit.pos, time: now, x: event.clientX, y: event.clientY }
+              event.preventDefault()
+              const previousUserSelect = view.dom.style.userSelect
+              view.dom.style.userSelect = 'none'
+              selectImage()
+              const startX = event.clientX
+              const startOffset = normalizeImageOffset(hit.node.attrs.offset)
+              const imageWidth = hit.img.offsetWidth || wrapper.offsetWidth
+              const free = Math.max(0, container.clientWidth - imageWidth)
+              let moved = false
+              let currentOffset = startOffset
+              const onMove = (moveEvent) => {
+                const dx = moveEvent.clientX - startX
+                if (!moved && Math.abs(dx) < 3) return
+                moved = true
+                lastClick = null
+                if (free <= 0) return
+                currentOffset = Math.min(1, Math.max(0, startOffset + dx / free))
+                container.style.justifyContent = 'flex-start'
+                wrapper.style.marginLeft = `${Math.round(free * currentOffset)}px`
+                if (moveEvent.cancelable) moveEvent.preventDefault()
+              }
+              const onUp = () => {
+                window.removeEventListener('mousemove', onMove)
+                window.removeEventListener('mouseup', onUp)
+                view.dom.style.userSelect = previousUserSelect
+                if (!moved) return
+                const offset = Math.round(currentOffset * 100) / 100
+                if (Math.abs(offset - startOffset) < 0.005) return
+                const nodeNow = view.state.doc.nodeAt(hit.pos)
+                if (!nodeNow || nodeNow.type.name !== 'image') return
+                view.dispatch(
+                  view.state.tr.setNodeMarkup(hit.pos, undefined, {
+                    ...nodeNow.attrs,
+                    offset,
+                  })
+                )
+              }
+              window.addEventListener('mousemove', onMove)
+              window.addEventListener('mouseup', onUp)
+              return true
+            },
+          },
+        },
+      }),
+    ]
   },
 })
 
@@ -157,6 +274,7 @@ export const editorExtensions = [
   TaskList,
   TaskItem.configure({ nested: true }),
   ResizableImage,
+  ImageMoveDrag,
   ImagePasteDrop,
   ModeSwitchHistory,
   PastePlainShortcut,
