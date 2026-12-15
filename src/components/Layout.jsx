@@ -70,6 +70,7 @@ export default function Layout({ children }) {
   const showFixedToolbar = useStore((s) => s.showFixedToolbar)
   const editorMode = useStore((s) => s.editorMode)
   const pageSnapshots = useStore((s) => s.pageSnapshots)
+  const hasSeenWelcome = useStore((s) => s.hasSeenWelcome)
   const addPage = useStore((s) => s.addPage)
   const deletePage = useStore((s) => s.deletePage)
   const deleteAllPages = useStore((s) => s.deleteAllPages)
@@ -744,7 +745,8 @@ export default function Layout({ children }) {
 
   const panelPadding = clsx(
     showHistory && !isFocusMode && 'xl:pr-[340px]',
-    showShortcuts && !isFocusMode && 'xl:pr-[330px]'
+    showShortcuts && !isFocusMode && 'xl:pr-[330px]',
+    !hasSeenWelcome && !isFocusMode && 'xl:pr-[386px]'
   )
 
   return (

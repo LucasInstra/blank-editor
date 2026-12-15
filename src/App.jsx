@@ -76,14 +76,15 @@ function EditorApp() {
     )
   }
 
-  if (!hasSeenWelcome) return <WelcomeScreen />
-
   return (
-    <Layout>
-      <Suspense fallback={<div className="min-h-[50vh]" aria-hidden="true" />}>
-        <Editor syncVersion={syncVersion} />
-      </Suspense>
-    </Layout>
+    <>
+      <Layout>
+        <Suspense fallback={<div className="min-h-[50vh]" aria-hidden="true" />}>
+          <Editor syncVersion={syncVersion} />
+        </Suspense>
+      </Layout>
+      {!hasSeenWelcome && <WelcomeScreen />}
+    </>
   )
 }
 

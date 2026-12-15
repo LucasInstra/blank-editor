@@ -4,7 +4,7 @@ A minimalist, distraction-free writing app for the browser. No accounts or serve
 
 ## Features
 
-- **First-run welcome screen**: a theme-aware Padly welcome card on the first visit, with About/Updates/Terms dialogs and a **Start writing** button that opens the editor and is remembered after reload
+- **First-run welcome panel**: a theme-aware Padly welcome panel overlaid on the right side of the editor on the first visit (editor stays visible behind it), with About/Updates/Terms dialogs and a **Start writing** button that closes the panel, focuses the editor and is remembered after reload
 - **Distraction-free editor** with rich-text and Markdown source modes sharing one document, plus a read-only Markdown preview (`Ctrl+P`)
 - **Dynamic tab identity**: the browser tab title and favicon follow the open note; an untitled page shows a blank white document icon and a titled note shows the same document with written lines
 - **Pages sidebar** with create, rename, delete, pin/unpin, drag a page onto Pinned to pin it and drag pinned pages to reorder them, arrow-key navigation, and `Delete` to remove the open page

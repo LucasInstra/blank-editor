@@ -1,31 +1,23 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useState } from 'react'
 import { useStore } from '../store/useStore'
 import { useModalFocus } from '../lib/useModalFocus'
-import { resolveTheme } from '../lib/editorPreferences'
 
 const INFO = {
   about: {
     title: 'About Padly',
+    label: 'About',
     body: 'Padly is a minimalist writing space that lives in your browser. Pages are saved locally on your device, and you can optionally sign in with GitHub to sync across devices and publish read-only links.',
   },
   updates: {
     title: 'Updates',
+    label: 'Updates',
     body: 'This version includes image editing and resizing, Markdown preview, version history, public share links and optional GitHub cloud sync.',
   },
   terms: {
     title: 'Terms',
+    label: 'Terms',
     body: 'Padly is provided as-is, without warranties. Your writing belongs to you. Local pages stay on this device; cloud pages are stored only if you sign in to a configured backend.',
   },
-}
-
-function subscribeSystemTheme(callback) {
-  const mq = window.matchMedia('(prefers-color-scheme: dark)')
-  mq.addEventListener('change', callback)
-  return () => mq.removeEventListener('change', callback)
-}
-
-function getSystemPrefersDark() {
-  return window.matchMedia('(prefers-color-scheme: dark)').matches
 }
 
 function InfoDialog({ info, onClose }) {
@@ -65,39 +57,41 @@ function InfoDialog({ info, onClose }) {
 }
 
 export default function WelcomeScreen() {
-  const theme = useStore((s) => s.theme)
   const completeWelcome = useStore((s) => s.completeWelcome)
   const [infoKey, setInfoKey] = useState(null)
-  const prefersDark = useSyncExternalStore(
-    subscribeSystemTheme,
-    getSystemPrefersDark,
-    () => false
-  )
-  const isDark = resolveTheme(theme, prefersDark)
 
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', isDark)
-  }, [isDark])
+  const startWriting = () => {
+    completeWelcome()
+    requestAnimationFrame(() => {
+      const editor = document.querySelector('.ProseMirror')
+      if (editor instanceof HTMLElement) editor.focus()
+    })
+  }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#fbfaf8] p-4 font-sans text-zinc-900 antialiased sm:p-6 dark:bg-zinc-950 dark:text-zinc-100">
-      <main
-        className="flex w-full max-w-[540px] flex-col rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-9 dark:border-zinc-800 dark:bg-zinc-900"
-        style={{ minHeight: 'min(720px, calc(100dvh - 2rem))' }}
+    <>
+      <aside
+        role="dialog"
+        aria-label="Welcome to Padly"
+        data-testid="welcome-panel"
+        className="fixed top-3 right-3 bottom-3 z-[70] flex w-[min(374px,calc(100vw-1.5rem))] flex-col overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl sm:p-6 dark:border-zinc-800 dark:bg-[#1c1c20]"
       >
         <img
           src="/favicon-filled.svg"
           alt=""
-          className="h-16 w-16 shrink-0 select-none"
+          className="h-12 w-12 shrink-0 select-none"
           draggable="false"
         />
-        <h1 className="mt-7 text-3xl font-semibold tracking-tight text-zinc-900 sm:text-[32px] dark:text-zinc-50">
+        <h1
+          id="welcome-title"
+          className="mt-5 text-[26px] leading-tight font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
+        >
           The simplest way to write
         </h1>
-        <p className="mt-3 text-lg leading-snug text-zinc-500 dark:text-zinc-400">
+        <p className="mt-2 text-sm leading-snug text-zinc-500 dark:text-zinc-400">
           No setup or fuss, just open a tab and start writing.
         </p>
-        <div className="mt-6 space-y-5 text-[16px] leading-[1.65] text-zinc-700 dark:text-zinc-200">
+        <div className="mt-4 space-y-4 text-sm leading-[1.55] text-zinc-700 dark:text-zinc-200">
           <p>
             Most text editors are bloated with features you&apos;ll never use. They get in the way
             and make writing harder than it needs to be.
@@ -111,21 +105,20 @@ export default function WelcomeScreen() {
             yourself, writing here feels easier.
           </p>
         </div>
-        <div className="flex-1" />
-        <div className="mt-8 flex flex-col gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800 dark:bg-zinc-900/70">
-          <p className="px-1 text-sm text-zinc-700 dark:text-zinc-200">
+        <div className="min-h-6 flex-1" />
+        <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-2.5 dark:border-zinc-800 dark:bg-zinc-900/70">
+          <p className="px-1 text-[13px] leading-snug text-zinc-700 dark:text-zinc-200">
             Get focused and write with clarity.
           </p>
           <button
             type="button"
-            autoFocus
-            onClick={completeWelcome}
-            className="shrink-0 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+            onClick={startWriting}
+            className="shrink-0 rounded-lg bg-zinc-900 px-3.5 py-2 text-[13px] font-medium text-white transition-colors hover:bg-zinc-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
           >
             Start writing
           </button>
         </div>
-        <footer className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[13px] text-zinc-500 dark:text-zinc-400">
+        <footer className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-xs text-zinc-500 dark:text-zinc-400">
           <nav aria-label="Padly information" className="flex flex-wrap items-center gap-2">
             {Object.entries(INFO).map(([key, item], index) => (
               <span key={key} className="inline-flex items-center gap-2">
@@ -135,15 +128,15 @@ export default function WelcomeScreen() {
                   onClick={() => setInfoKey(key)}
                   className="transition-colors hover:text-zinc-900 dark:hover:text-zinc-100"
                 >
-                  {item.title === 'About Padly' ? 'About' : item.title}
+                  {item.label}
                 </button>
               </span>
             ))}
           </nav>
           <span>© 2026 Padly</span>
         </footer>
-      </main>
+      </aside>
       {infoKey && <InfoDialog info={INFO[infoKey]} onClose={() => setInfoKey(null)} />}
-    </div>
+    </>
   )
 }
