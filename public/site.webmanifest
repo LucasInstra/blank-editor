@@ -1,6 +1,6 @@
 {
-  "name": "Blank Editor",
-  "short_name": "Blank Editor",
+  "name": "Write Pad",
+  "short_name": "Write Pad",
   "description": "A truly simple writing app in your browser.",
   "start_url": "/",
   "display": "standalone",
