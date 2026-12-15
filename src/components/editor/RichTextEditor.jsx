@@ -8,6 +8,12 @@ import { LARGE_EDIT_CHARS, SNAPSHOT_IDLE_MS } from '../../lib/pageHistory'
 import { filterSlashCommands, getSlashState } from '../../lib/slashCommands'
 import { getEmojiResults, getEmojiTriggerState, pushRecentEmoji } from '../../lib/emoji'
 import { registerEscape } from '../../lib/escapeStack'
+import {
+  breakPageHistoryGroup,
+  recordPageHistory,
+  redoPageHistory,
+  undoPageHistory,
+} from '../../lib/pageUndoHistory'
 import FixedToolbar from './FixedToolbar'
 import SlashMenu from './SlashMenu'
 import EmojiPicker from './EmojiPicker'
@@ -34,6 +40,7 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
   const idleTimerRef = useRef(null)
   const dismissedSlashRef = useRef(null)
   const dismissedEmojiRef = useRef(null)
+  const historyHandlerRef = useRef(null)
   const [slash, setSlash] = useState(null)
   const [emoji, setEmoji] = useState(null)
   const [linkOpen, setLinkOpen] = useState(false)
@@ -59,20 +66,18 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
         class:
           'prose-editor w-full min-w-0 max-w-full min-h-[60vh] text-zinc-800 dark:text-zinc-200 caret-blue-500 focus:outline-none [overflow-wrap:anywhere] [&_.tableWrapper]:max-w-full [&_.tableWrapper]:overflow-x-auto [&_.tableWrapper]:overscroll-x-contain',
       },
+      handleKeyDown: (view, event) => {
+        if (historyHandlerRef.current && historyHandlerRef.current(event)) return true
+        return false
+      },
     },
   })
 
   useEffect(() => {
     if (!editor) return
 
-    const persistMarkdown = () => {
-      if (applyingExternalContent.current) return
-      const markdown = editor.getMarkdown()
+    const updateStoreForMarkdown = (markdown, prev) => {
       const id = pageIdRef.current
-      const page = useStore.getState().pages.find((p) => p.id === id)
-      if (page?.content === markdown) return
-
-      const prev = lastMarkdownRef.current
       const delta = Math.abs(markdown.length - prev.length)
       lastMarkdownRef.current = markdown
 
@@ -95,8 +100,121 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
       }, SNAPSHOT_IDLE_MS)
     }
 
+    const persistMarkdown = (payload) => {
+      if (applyingExternalContent.current) return
+      const markdown = editor.getMarkdown()
+      const id = pageIdRef.current
+      const page = useStore.getState().pages.find((p) => p.id === id)
+      if (page?.content === markdown) return
+
+      const prev = lastMarkdownRef.current
+      if (prev !== markdown) {
+        const transaction = payload?.transaction
+        const beforeSelection = transaction?.before?.selection || editor.state.selection
+        const uiEvent = transaction?.getMeta?.('uiEvent')
+        const pasteLike = Boolean(
+          transaction?.getMeta?.('paste') ||
+            transaction?.getMeta?.('drop') ||
+            uiEvent === 'paste' ||
+            uiEvent === 'drop'
+        )
+        const steps = transaction?.steps || []
+        const singleReplace =
+          steps.length === 1 &&
+          Boolean(steps[0]?.slice) &&
+          typeof steps[0]?.from === 'number'
+        const insertedSize = singleReplace ? (steps[0]?.slice?.content?.size ?? Infinity) : Infinity
+        const isTyping =
+          !pasteLike &&
+          (uiEvent === 'input' || (uiEvent == null && singleReplace && insertedSize <= 2))
+        recordPageHistory(
+          id,
+          {
+            markdown: prev,
+            richSelection: { from: beforeSelection.from, to: beforeSelection.to },
+          },
+          { coalesce: isTyping }
+        )
+      }
+      updateStoreForMarkdown(markdown, prev)
+    }
+
+    const applyHistoryEntry = (entry) => {
+      if (!entry) return false
+      const id = pageIdRef.current
+      const page = useStore.getState().pages.find((p) => p.id === id)
+      if (!page) return false
+      const markdown = entry.markdown ?? ''
+      const prev = lastMarkdownRef.current
+      applyingExternalContent.current = true
+      editor
+        .chain()
+        .setMeta('addToHistory', false)
+        .setContent(markdown, { contentType: 'markdown', emitUpdate: false })
+        .run()
+      updateStoreForMarkdown(markdown, prev)
+      const size = editor.state.doc.content.size
+      const saved = entry.richSelection
+      if (saved && typeof saved.from === 'number') {
+        const from = Math.max(0, Math.min(size, saved.from))
+        const to = Math.max(from, Math.min(size, saved.to ?? from))
+        editor.chain().setMeta('addToHistory', false).setTextSelection({ from, to }).run()
+      } else {
+        editor.commands.focus('end')
+      }
+      queueMicrotask(() => {
+        applyingExternalContent.current = false
+      })
+      return true
+    }
+
+    const currentHistorySnapshot = () => ({
+      markdown: editor.getMarkdown(),
+      richSelection: {
+        from: editor.state.selection.from,
+        to: editor.state.selection.to,
+      },
+    })
+
+    const handleHistoryKey = (event) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return false
+      const key = event.key.toLowerCase()
+      const isUndo = key === 'z' && !event.shiftKey
+      const isRedo = (key === 'z' && event.shiftKey) || (key === 'y' && !event.shiftKey)
+      if (!isUndo && !isRedo) return false
+      event.preventDefault()
+      const id = pageIdRef.current
+      const state = useStore.getState()
+      if (isUndo) {
+        if (
+          state.modeSwitchPending &&
+          state.modeSwitchPendingPageId === state.activePageId &&
+          state.undoModeSwitch()
+        ) {
+          return true
+        }
+        const entry = undoPageHistory(id, currentHistorySnapshot())
+        if (entry) {
+          applyHistoryEntry(entry)
+          return true
+        }
+        state.undoModeSwitch()
+        return true
+      }
+      const entry = redoPageHistory(id, currentHistorySnapshot())
+      if (entry) {
+        applyHistoryEntry(entry)
+        return true
+      }
+      state.redoModeSwitch()
+      return true
+    }
+    historyHandlerRef.current = handleHistoryKey
+
     editor.on('update', persistMarkdown)
     return () => {
+      historyHandlerRef.current = null
+      breakPageHistoryGroup(pageIdRef.current)
       editor.off('update', persistMarkdown)
       if (idleTimerRef.current) {
         // Flush a pending auto snapshot when switching pages or leaving the editor.

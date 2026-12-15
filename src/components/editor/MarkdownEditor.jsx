@@ -24,6 +24,12 @@ import { LARGE_EDIT_CHARS, SNAPSHOT_IDLE_MS } from '../../lib/pageHistory'
 import { getPlainTextStats } from '../../lib/wordStats'
 import { registerEscape } from '../../lib/escapeStack'
 import {
+  breakPageHistoryGroup,
+  recordPageHistory,
+  redoPageHistory,
+  undoPageHistory,
+} from '../../lib/pageUndoHistory'
+import {
   findMarkdownImages,
   removeMarkdownImage,
   replaceMarkdownImage,
@@ -86,8 +92,65 @@ export default function MarkdownEditor({ pageId, content }) {
     }, SNAPSHOT_IDLE_MS)
   }
 
-  const applyEditResult = (result, snapshotLabel) => {
-    if (!result || result.value === liveContent()) return
+  const currentSelection = () => {
+    const node = textareaRef.current
+    return {
+      start: node?.selectionStart ?? selectionPos.start,
+      end: node?.selectionEnd ?? selectionPos.end,
+    }
+  }
+
+  const recordBeforeEdit = (previousMarkdown, selection, coalesce = false) => {
+    recordPageHistory(
+      pageId,
+      { markdown: previousMarkdown, markdownSelection: selection },
+      { coalesce }
+    )
+  }
+
+  const restoreHistoryEntry = (entry) => {
+    if (!entry) return false
+    const value = entry.markdown ?? ''
+    persist(value)
+    const saved = entry.markdownSelection
+    const start = Math.max(0, Math.min(value.length, saved?.start ?? value.length))
+    const end = Math.max(start, Math.min(value.length, saved?.end ?? start))
+    setSelectionPos({ start, end })
+    requestAnimationFrame(() => {
+      const node = textareaRef.current
+      if (!node) return
+      node.focus()
+      node.selectionStart = start
+      node.selectionEnd = end
+    })
+    return true
+  }
+
+  const undoTextEdit = () => {
+    const current = liveContent()
+    const entry = undoPageHistory(pageId, {
+      markdown: current,
+      markdownSelection: currentSelection(),
+    })
+    return entry ? restoreHistoryEntry(entry) : false
+  }
+
+  const redoTextEdit = () => {
+    const current = liveContent()
+    const entry = redoPageHistory(pageId, {
+      markdown: current,
+      markdownSelection: currentSelection(),
+    })
+    return entry ? restoreHistoryEntry(entry) : false
+  }
+
+  const applyEditResult = (result, snapshotLabel, beforeSelection) => {
+    const current = liveContent()
+    if (!result || result.value === current) return
+    recordPageHistory(pageId, {
+      markdown: current,
+      markdownSelection: beforeSelection || currentSelection(),
+    })
     persist(result.value, snapshotLabel ? { snapshotLabel } : undefined)
     setSelectionPos({ start: result.selectionStart, end: result.selectionEnd })
     requestAnimationFrame(() => {
@@ -113,7 +176,7 @@ export default function MarkdownEditor({ pageId, content }) {
   const handleLinkApply = ({ text, href, selectedStart, selectedEnd }) => {
     const current = liveContent()
     const result = insertMarkdownLink(current, selectedStart, selectedEnd, text, href)
-    applyEditResult(result)
+    applyEditResult(result, undefined, { start: selectedStart, end: selectedEnd })
   }
 
   const runCommand = (command) => {
@@ -163,7 +226,7 @@ export default function MarkdownEditor({ pageId, content }) {
       default:
         return
     }
-    applyEditResult(result)
+    applyEditResult(result, undefined, { start, end })
   }
 
   const insertAtCursor = (snippet, snapshotLabel) => {
@@ -179,6 +242,7 @@ export default function MarkdownEditor({ pageId, content }) {
     const needsTrail = after.length > 0 && !/^\n\n/.test(after)
     const block = (needsLead ? '\n\n' : '') + snippet + (needsTrail ? '\n\n' : '')
     const next = before + block + after
+    recordBeforeEdit(current, { start, end })
     persist(next, { snapshotLabel })
     requestAnimationFrame(() => {
       const node = textareaRef.current
@@ -204,10 +268,18 @@ export default function MarkdownEditor({ pageId, content }) {
   }
 
   const handleChange = (e) => {
+    const next = e.target.value
+    const prev = liveContent()
+    if (next !== prev) {
+      const caretAfter = e.target.selectionStart
+      const diff = next.length - prev.length
+      const prevCaret = Math.max(0, Math.min(prev.length, caretAfter - diff))
+      recordBeforeEdit(prev, { start: prevCaret, end: prevCaret }, true)
+    }
     setSelectedWordCount(0)
     setSelectedCharacterCount(0)
     setSelectionPos({ start: e.target.selectionStart, end: e.target.selectionEnd })
-    persist(e.target.value)
+    persist(next)
   }
 
   const reportSelection = (el) => {
@@ -253,6 +325,7 @@ export default function MarkdownEditor({ pageId, content }) {
           )
         const nextBlock = lines.join('\n')
         const next = current.slice(0, selStart) + nextBlock + current.slice(selEnd)
+        recordBeforeEdit(current, { start, end })
         persist(next)
         requestAnimationFrame(() => {
           el.selectionStart = selStart
@@ -265,6 +338,7 @@ export default function MarkdownEditor({ pageId, content }) {
         if (current.slice(lineStart, lineStart + 2) !== '  ') return
         e.preventDefault()
         const next = current.slice(0, lineStart) + current.slice(lineStart + 2)
+        recordBeforeEdit(current, { start, end })
         persist(next)
         requestAnimationFrame(() => {
           el.selectionStart = el.selectionEnd = Math.max(lineStart, start - 2)
@@ -273,6 +347,7 @@ export default function MarkdownEditor({ pageId, content }) {
       }
       e.preventDefault()
       const next = current.slice(0, start) + '  ' + current.slice(end)
+      recordBeforeEdit(current, { start, end })
       persist(next)
       requestAnimationFrame(() => {
         el.selectionStart = el.selectionEnd = start + 2
@@ -320,13 +395,23 @@ export default function MarkdownEditor({ pageId, content }) {
         }
       }
     }
-    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return
-    if (e.shiftKey) {
-      if (redoModeSwitch()) e.preventDefault()
-      return
-    }
-    if (useStore.getState().modeSwitchPending && undoModeSwitch()) {
-      e.preventDefault()
+    if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+      const keyLower = e.key.toLowerCase()
+      if (!e.shiftKey && keyLower === 'y') {
+        e.preventDefault()
+        if (!redoTextEdit()) redoModeSwitch()
+        return
+      }
+      if (keyLower === 'z') {
+        e.preventDefault()
+        if (e.shiftKey) {
+          if (!redoTextEdit()) redoModeSwitch()
+          return
+        }
+        if (useStore.getState().modeSwitchPending && undoModeSwitch()) return
+        if (!undoTextEdit()) undoModeSwitch()
+        return
+      }
     }
   }
 
@@ -355,6 +440,7 @@ export default function MarkdownEditor({ pageId, content }) {
     const start = el.selectionStart
     const end = el.selectionEnd
     const next = current.slice(0, start) + md + current.slice(end)
+    recordBeforeEdit(current, { start, end })
     persist(next, md.length >= LARGE_EDIT_CHARS ? { snapshotLabel: 'After paste' } : undefined)
     const pos = start + md.length
     setSelectionPos({ start: pos, end: pos })
@@ -388,7 +474,10 @@ export default function MarkdownEditor({ pageId, content }) {
     const match = resolveImageTarget(current, target)
     if (!match) return
     const next = replaceMarkdownImage(current, match, dataUrl, target.alt)
-    if (next !== current) persist(next, { snapshotLabel: 'After image edit' })
+    if (next !== current) {
+      recordPageHistory(pageId, { markdown: current, markdownSelection: currentSelection() })
+      persist(next, { snapshotLabel: 'After image edit' })
+    }
   }
 
   const handleRemoveImageEdit = () => {
@@ -399,7 +488,10 @@ export default function MarkdownEditor({ pageId, content }) {
     const match = resolveImageTarget(current, target)
     if (!match) return
     const next = removeMarkdownImage(current, match)
-    if (next !== current) persist(next, { snapshotLabel: 'After image edit' })
+    if (next !== current) {
+      recordPageHistory(pageId, { markdown: current, markdownSelection: currentSelection() })
+      persist(next, { snapshotLabel: 'After image edit' })
+    }
   }
 
   useEffect(() => {
@@ -432,6 +524,7 @@ export default function MarkdownEditor({ pageId, content }) {
     return () => {
       escapeUnregisterRef.current?.()
       escapeUnregisterRef.current = null
+      breakPageHistoryGroup(pageId)
       if (idleTimerRef.current) {
         // Flush a pending auto snapshot when switching pages or leaving the editor.
         clearTimeout(idleTimerRef.current)

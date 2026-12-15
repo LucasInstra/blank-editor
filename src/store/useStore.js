@@ -9,6 +9,7 @@ import {
 } from '../lib/pageHistory'
 import { idbStorage } from '../lib/persistStorage'
 import { titleFromMarkdown } from '../lib/markdown'
+import { clearPageHistory } from '../lib/pageUndoHistory'
 import { mergeLibraries } from '../../shared/libraryMerge.js'
 
 const createPage = () => {
@@ -326,6 +327,7 @@ export const useStore = create(
             newActiveId = sorted.length > 0 ? sorted[0].id : null
           }
           const { [id]: _removed, ...restSnaps } = state.pageSnapshots
+          clearPageHistory(id)
           return {
             pages: newPages,
             activePageId: newActiveId,
@@ -349,7 +351,10 @@ export const useStore = create(
         set((state) => {
           const now = Date.now()
           const tombstones = { ...state.deletedPages }
-          for (const page of state.pages) tombstones[page.id] = now
+          for (const page of state.pages) {
+            tombstones[page.id] = now
+            clearPageHistory(page.id)
+          }
           return {
             pages: [newPage],
             activePageId: newPage.id,

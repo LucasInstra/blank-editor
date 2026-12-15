@@ -2,6 +2,13 @@ const keys = (mac, pc) => ({ mac: mac.split(' '), pc: pc.split(' ') })
 
 export const SHORTCUT_GROUPS = [
   {
+    title: 'Edit',
+    items: [
+      { label: 'Undo', keys: keys('⌘ Z', 'Ctrl Z') },
+      { label: 'Redo', keys: keys('⌘ ⇧ Z', 'Ctrl Y') },
+    ],
+  },
+  {
     title: 'Page',
     items: [
       { id: 'new-page', label: 'New page', keys: keys('⌘ ⇧ O', 'Ctrl Shift O') },
