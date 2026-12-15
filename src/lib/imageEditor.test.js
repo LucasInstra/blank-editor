@@ -155,4 +155,24 @@ describe('markdown image helpers', () => {
     expect(replaceMarkdownImage('plain text', { start: 0, end: 3, src }, src)).toBe('plain text')
     expect(findMarkdownImages('no images')).toEqual([])
   })
+
+  it('finds and preserves resized HTML img tags', () => {
+    const html = `<img src="${src}" alt="diagram" width="300" height="200" />`
+    const markdown = `Before\n\n${html}\n\nAfter`
+    const images = findMarkdownImages(markdown)
+    expect(images).toHaveLength(1)
+    expect(images[0]).toMatchObject({
+      kind: 'html',
+      alt: 'diagram',
+      src,
+      width: 300,
+      height: 200,
+    })
+    expect(markdownImageMarkup(src, 'diagram', { width: 300, height: 200 })).toBe(html)
+    const replaced = replaceMarkdownImage(markdown, images[0], 'data:image/webp;base64,BBBB')
+    expect(replaced).toContain(
+      '<img src="data:image/webp;base64,BBBB" alt="diagram" width="300" height="200" />'
+    )
+    expect(removeMarkdownImage(markdown, images[0])).toBe('Before\n\nAfter')
+  })
 })

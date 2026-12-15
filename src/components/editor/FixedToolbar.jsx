@@ -6,7 +6,6 @@ import {
   Link2,
   List,
   ListOrdered,
-  SlidersHorizontal,
   TextQuote,
 } from 'lucide-react'
 import { useEditorState } from '@tiptap/react'
@@ -57,7 +56,6 @@ export default function FixedToolbar({ editor }) {
           strike: false,
           code: false,
           link: false,
-          image: false,
           h1: false,
           h2: false,
           h3: false,
@@ -73,7 +71,6 @@ export default function FixedToolbar({ editor }) {
         strike: ed.isActive('strike'),
         code: ed.isActive('code'),
         link: ed.isActive('link'),
-        image: ed.state.selection?.node?.type?.name === 'image' || ed.isActive('image'),
         h1: ed.isActive('heading', { level: 1 }),
         h2: ed.isActive('heading', { level: 2 }),
         h3: ed.isActive('heading', { level: 3 }),
@@ -148,15 +145,6 @@ export default function FixedToolbar({ editor }) {
         >
           <Link2 size={16} />
         </ToolButton>
-        {state?.image && (
-          <ToolButton
-            testId="format-edit-image"
-            title="Edit image"
-            onClick={() => window.dispatchEvent(new CustomEvent('blank:edit-image'))}
-          >
-            <SlidersHorizontal size={16} />
-          </ToolButton>
-        )}
       </Group>
 
       <Divider />

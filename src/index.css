@@ -218,6 +218,62 @@
     cursor: pointer;
   }
 
+  .ProseMirror [data-resize-container] {
+    margin: 0.85em 0;
+    max-width: 100%;
+  }
+
+  .ProseMirror [data-resize-wrapper] {
+    max-width: 100%;
+  }
+
+  .ProseMirror [data-resize-wrapper] > img {
+    margin: 0;
+    height: auto !important;
+  }
+
+  .ProseMirror [data-resize-handle] {
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    border: 2px solid #3b82f6;
+    background: #ffffff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    opacity: 0;
+    transition: opacity 150ms ease;
+    z-index: 2;
+  }
+
+  .dark .ProseMirror [data-resize-handle] {
+    background: #18181b;
+    border-color: #60a5fa;
+  }
+
+  .ProseMirror [data-resize-container]:hover [data-resize-handle],
+  .ProseMirror [data-resize-container].ProseMirror-selectednode [data-resize-handle] {
+    opacity: 1;
+  }
+
+  .ProseMirror [data-resize-handle='top-left'] {
+    transform: translate(-50%, -50%);
+    cursor: nwse-resize;
+  }
+
+  .ProseMirror [data-resize-handle='top-right'] {
+    transform: translate(50%, -50%);
+    cursor: nesw-resize;
+  }
+
+  .ProseMirror [data-resize-handle='bottom-left'] {
+    transform: translate(-50%, 50%);
+    cursor: nesw-resize;
+  }
+
+  .ProseMirror [data-resize-handle='bottom-right'] {
+    transform: translate(50%, 50%);
+    cursor: nwse-resize;
+  }
+
   .prose-editor img.ProseMirror-selectednode {
     outline: 2px solid #a1a1aa;
     outline-offset: 2px;

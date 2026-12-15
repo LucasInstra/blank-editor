@@ -1,62 +1,128 @@
 const MARKDOWN_IMAGE_RE = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g
+const HTML_IMAGE_RE = /<img\b[^>]*>/gi
+const HTML_ATTR_RE = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>`]+))/g
 
 export function safeImageAlt(alt) {
   return String(alt ?? '').replace(/[[\]]/g, '')
 }
 
-export function markdownImageMarkup(src, alt = '') {
+function escapeHtmlAttr(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
+function decodeHtmlAttr(value) {
+  return String(value ?? '')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+}
+
+function parseHtmlImage(raw) {
+  const attrs = {}
+  const pattern = new RegExp(HTML_ATTR_RE.source, 'g')
+  let match
+  while ((match = pattern.exec(raw))) {
+    attrs[match[1].toLowerCase()] = decodeHtmlAttr(match[2] ?? match[3] ?? match[4] ?? '')
+  }
+  if (!attrs.src) return null
+  const width = Number(attrs.width)
+  const height = Number(attrs.height)
+  return {
+    alt: attrs.alt || '',
+    src: attrs.src,
+    width: Number.isFinite(width) && width > 0 ? Math.round(width) : undefined,
+    height: Number.isFinite(height) && height > 0 ? Math.round(height) : undefined,
+  }
+}
+
+export function markdownImageMarkup(src, alt = '', { width, height } = {}) {
+  if (width || height) {
+    const attrs = [`src="${escapeHtmlAttr(src)}"`, `alt="${escapeHtmlAttr(alt)}"`]
+    if (width) attrs.push(`width="${Math.round(Number(width))}"`)
+    if (height) attrs.push(`height="${Math.round(Number(height))}"`)
+    return `<img ${attrs.join(' ')} />`
+  }
   return `![${safeImageAlt(alt)}](${src})`
 }
 
-/** Find Markdown image snippets and their source ranges. */
+/** Find Markdown image snippets (and resized HTML img tags) with source ranges. */
 export function findMarkdownImages(markdown) {
   const text = String(markdown || '')
-  if (!text.includes('![')) return []
-  const pattern = new RegExp(MARKDOWN_IMAGE_RE.source, 'g')
+  if (!text.includes('![') && !/<img\b/i.test(text)) return []
   const images = []
+
+  const mdPattern = new RegExp(MARKDOWN_IMAGE_RE.source, 'g')
   let match
-  while ((match = pattern.exec(text))) {
+  while ((match = mdPattern.exec(text))) {
     images.push({
       start: match.index,
       end: match.index + match[0].length,
       alt: match[1] || '',
       src: match[2],
       raw: match[0],
+      kind: 'markdown',
     })
   }
+
+  const htmlPattern = new RegExp(HTML_IMAGE_RE.source, 'gi')
+  while ((match = htmlPattern.exec(text))) {
+    const parsed = parseHtmlImage(match[0])
+    if (!parsed) continue
+    images.push({
+      start: match.index,
+      end: match.index + match[0].length,
+      alt: parsed.alt,
+      src: parsed.src,
+      width: parsed.width,
+      height: parsed.height,
+      raw: match[0],
+      kind: 'html',
+    })
+  }
+
+  images.sort((a, b) => a.start - b.start)
   return images
 }
 
-/** Replace a Markdown image target, falling back to matching its raw text. */
+function targetMatchesRange(text, target) {
+  if (typeof target.start !== 'number' || typeof target.end !== 'number') return false
+  if (target.end <= target.start || target.end > text.length) return false
+  if (target.raw) return text.slice(target.start, target.end) === target.raw
+  const slice = text.slice(target.start, target.end)
+  return slice.startsWith('![') || /^<img\b/i.test(slice)
+}
+
+/** Replace a Markdown/HTML image target, preserving dimensions when present. */
 export function replaceMarkdownImage(markdown, target, newSrc, newAlt) {
   const text = String(markdown || '')
   if (!target || !newSrc) return text
   const alt = newAlt === undefined ? target.alt || '' : newAlt
-  const replacement = markdownImageMarkup(newSrc, alt)
-  if (
-    typeof target.start === 'number' &&
-    typeof target.end === 'number' &&
-    text.slice(target.start, target.end).startsWith('![')
-  ) {
+  const replacement = markdownImageMarkup(newSrc, alt, {
+    width: target.width,
+    height: target.height,
+  })
+  if (targetMatchesRange(text, target)) {
     return text.slice(0, target.start) + replacement + text.slice(target.end)
   }
-  const raw = target.raw || markdownImageMarkup(target.src, target.alt || '')
+  const raw = target.raw || markdownImageMarkup(target.src, target.alt || '', target)
   const index = raw ? text.indexOf(raw) : -1
   if (index < 0) return text
   return text.slice(0, index) + replacement + text.slice(index + raw.length)
 }
 
-/** Remove a Markdown image target and trim excess blank space around it. */
+/** Remove a Markdown/HTML image target and trim excess blank space around it. */
 export function removeMarkdownImage(markdown, target) {
   const text = String(markdown || '')
   if (!target) return text
   let start = target.start
   let end = target.end
-  if (
-    typeof start !== 'number' ||
-    typeof end !== 'number' ||
-    !text.slice(start, end).startsWith('![')
-  ) {
+  if (!targetMatchesRange(text, target)) {
     const raw = target.raw || ''
     const index = raw ? text.indexOf(raw) : -1
     if (index < 0) return text

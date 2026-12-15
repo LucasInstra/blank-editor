@@ -45,6 +45,44 @@ const HighlightNoShortcut = Highlight.extend({
   },
 })
 
+function escapeHtmlAttr(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
+// Images with an explicit display size are stored as <img width height> in
+// Markdown; unsized images keep standard ![alt](src) syntax.
+const ResizableImage = Image.extend({
+  renderMarkdown(node) {
+    const src = node?.attrs?.src ?? ''
+    const alt = node?.attrs?.alt ?? ''
+    const title = node?.attrs?.title ?? ''
+    const width = node?.attrs?.width
+    const height = node?.attrs?.height
+    if (width || height) {
+      const attrs = [`src="${escapeHtmlAttr(src)}"`, `alt="${escapeHtmlAttr(alt)}"`]
+      if (width) attrs.push(`width="${Math.round(Number(width))}"`)
+      if (height) attrs.push(`height="${Math.round(Number(height))}"`)
+      if (title) attrs.push(`title="${escapeHtmlAttr(title)}"`)
+      return `<img ${attrs.join(' ')} />`
+    }
+    return title ? `![${alt}](${src} "${title}")` : `![${alt}](${src})`
+  },
+}).configure({
+  allowBase64: true,
+  inline: false,
+  resize: {
+    enabled: true,
+    directions: ['top-left', 'top-right', 'bottom-left', 'bottom-right'],
+    minWidth: 64,
+    minHeight: 40,
+    alwaysPreserveAspectRatio: true,
+  },
+})
+
 const FormattingShortcuts = Extension.create({
   name: 'formattingShortcuts',
   priority: 1000,
@@ -99,10 +137,7 @@ export const editorExtensions = [
   TableCell,
   TaskList,
   TaskItem.configure({ nested: true }),
-  Image.configure({
-    allowBase64: true,
-    inline: false,
-  }),
+  ResizableImage,
   ImagePasteDrop,
   ModeSwitchHistory,
   PastePlainShortcut,

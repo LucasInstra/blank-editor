@@ -13,6 +13,7 @@ import SlashMenu from './SlashMenu'
 import EmojiPicker from './EmojiPicker'
 import LinkDialog from './LinkDialog'
 import ImageEditorDialog from './ImageEditorDialog'
+import ImageContextToolbar from './ImageContextToolbar'
 
 const SLASH_HINT_KEY = 'blank-editor-slash-hint'
 
@@ -36,6 +37,8 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
   const [emoji, setEmoji] = useState(null)
   const [linkOpen, setLinkOpen] = useState(false)
   const [imageEdit, setImageEdit] = useState(null)
+  const [imageSelection, setImageSelection] = useState(null)
+  const [imagePointerY, setImagePointerY] = useState(null)
 
   useEffect(() => {
     isCustomTitleRef.current = isCustomTitle
@@ -153,6 +156,40 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
     window.addEventListener('blank:edit-image', onEditImage)
     return () => window.removeEventListener('blank:edit-image', onEditImage)
   }, [openSelectedImage])
+
+  // Track the selected image node so the contextual toolbar follows it.
+  useEffect(() => {
+    if (!editor) return undefined
+    const syncImageSelection = () => {
+      const selection = editor.state.selection
+      if (selection?.node?.type?.name === 'image') {
+        setImageSelection((previous) =>
+          previous?.pos === selection.from ? previous : { pos: selection.from }
+        )
+      } else {
+        setImageSelection((previous) => (previous ? null : previous))
+      }
+    }
+    syncImageSelection()
+    editor.on('selectionUpdate', syncImageSelection)
+    editor.on('transaction', syncImageSelection)
+    return () => {
+      editor.off('selectionUpdate', syncImageSelection)
+      editor.off('transaction', syncImageSelection)
+    }
+  }, [editor])
+
+  useEffect(() => {
+    if (!imageSelection) return undefined
+    const onPointerDown = (event) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (target.closest('.ProseMirror') || target.closest('[data-image-toolbar]')) return
+      setImageSelection(null)
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+  }, [imageSelection])
 
   const handleEditorDoubleClick = useCallback(
     (event) => {
@@ -532,9 +569,21 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
   if (!editor) return null
 
   return (
-    <div className="relative" onDoubleClick={handleEditorDoubleClick}>
+    <div
+      className="relative"
+      onDoubleClick={handleEditorDoubleClick}
+      onPointerDownCapture={(event) => setImagePointerY(event.clientY)}
+    >
       {showFixedToolbar && <FixedToolbar editor={editor} />}
       <EditorContent editor={editor} />
+      {imageSelection && !imageEdit && !linkOpen && (
+        <ImageContextToolbar
+          key={imageSelection.pos}
+          editor={editor}
+          pos={imageSelection.pos}
+          pointerY={imagePointerY}
+        />
+      )}
       <SlashMenu
         editor={editor}
         slash={slash}
