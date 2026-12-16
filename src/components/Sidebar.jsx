@@ -90,8 +90,9 @@ export default function Sidebar({
   if (!isSidebarOpen) return null
 
   const displayName =
-    profileName.trim() || accountUser?.name?.trim() || accountUser?.login || 'Local'
+    profileName.trim() || accountUser?.name?.trim() || accountUser?.login || 'Local profile'
   const displayAvatar = profileAvatar || accountUser?.avatarUrl || null
+  const isLocalProfile = !accountUser
 
   const startEditing = (page) => {
     setEditingPageId(page.id)
@@ -378,6 +379,14 @@ export default function Sidebar({
                 </span>
               )}
               <span className="truncate">{displayName}</span>
+              {isLocalProfile && (
+                <span
+                  className="ml-auto shrink-0 rounded-full border border-zinc-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/70 dark:text-zinc-400"
+                  title="Local profile: pages are stored in this browser only"
+                >
+                  Local
+                </span>
+              )}
             </button>
             {accountMenu && (
               <>
@@ -392,6 +401,17 @@ export default function Sidebar({
                   aria-label="Account"
                   className="absolute bottom-full left-0 z-50 mb-2 w-[220px] rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
                 >
+                  <div className="px-3 py-2">
+                    <div className="truncate text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+                      {isLocalProfile ? 'Local profile' : displayName}
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] text-zinc-400 dark:text-zinc-500">
+                      {isLocalProfile
+                        ? 'Stored in this browser only'
+                        : accountUser?.email || `@${accountUser?.login || ''}`}
+                    </div>
+                  </div>
+                  <div className="my-1 h-px bg-zinc-100 dark:bg-zinc-800" aria-hidden />
                   <button
                     type="button"
                     role="menuitem"
