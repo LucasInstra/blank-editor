@@ -67,15 +67,6 @@ export function googleSignInUrl(returnTo) {
   return `${API_BASE}/api/auth/google?returnTo=${encodeURIComponent(target)}`
 }
 
-export function microsoftSignInUrl(returnTo) {
-  const target =
-    returnTo ||
-    (typeof window !== 'undefined'
-      ? `${window.location.pathname}${window.location.search}`
-      : '/')
-  return `${API_BASE}/api/auth/microsoft?returnTo=${encodeURIComponent(target)}`
-}
-
 export function requestEmailCode(email) {
   return request('/api/auth/email/request', {
     method: 'POST',

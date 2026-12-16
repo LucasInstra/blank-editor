@@ -14,7 +14,6 @@ import { useModalFocus } from '../lib/useModalFocus'
 import {
   githubSignInUrl,
   googleSignInUrl,
-  microsoftSignInUrl,
   requestEmailCode,
   verifyEmailCode,
 } from '../lib/cloudApi'
@@ -51,20 +50,12 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
   const [emailMessage, setEmailMessage] = useState('')
   const dialogRef = useModalFocus(onClose)
 
-  const methods = authMethods || {
-    github: false,
-    google: false,
-    microsoft: false,
-    email: false,
-  }
+  const methods = authMethods || { github: false, google: false, email: false }
   const githubAvailable =
-    Boolean(methods.github) ||
-    (authEnabled && !methods.google && !methods.microsoft && !methods.email)
+    Boolean(methods.github) || (authEnabled && !methods.google && !methods.email)
   const googleAvailable = Boolean(methods.google)
-  const microsoftAvailable = Boolean(methods.microsoft)
   const emailAvailable = Boolean(methods.email)
-  const anyMethodAvailable =
-    githubAvailable || googleAvailable || microsoftAvailable || emailAvailable
+  const anyMethodAvailable = githubAvailable || googleAvailable || emailAvailable
 
   const displayName = accountUser?.name?.trim() || accountUser?.login || ''
   const accountSubtitle = accountUser?.email
@@ -269,12 +260,6 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                     <a href={googleSignInUrl()} className={smallButton}>
                       <LogIn size={13} />
                       Sign in with Google
-                    </a>
-                  )}
-                  {microsoftAvailable && (
-                    <a href={microsoftSignInUrl()} className={smallButton}>
-                      <LogIn size={13} />
-                      Sign in with Microsoft
                     </a>
                   )}
                   {githubAvailable && (

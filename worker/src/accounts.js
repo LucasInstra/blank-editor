@@ -31,7 +31,6 @@ export function authMethods(env) {
   return {
     github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET),
     google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
-    microsoft: Boolean(env.MICROSOFT_CLIENT_ID && env.MICROSOFT_CLIENT_SECRET),
     email: Boolean(env.EMAIL_FROM && (env.RESEND_API_KEY || env.BREVO_API_KEY)),
   }
 }

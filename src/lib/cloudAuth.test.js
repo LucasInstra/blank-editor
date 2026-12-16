@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   githubSignInUrl,
   googleSignInUrl,
-  microsoftSignInUrl,
   requestEmailCode,
   verifyEmailCode,
 } from './cloudApi.js'
@@ -19,9 +18,6 @@ describe('cloud auth API', () => {
     )
     expect(googleSignInUrl('/notes?tab=1')).toBe(
       '/api/auth/google?returnTo=%2Fnotes%3Ftab%3D1'
-    )
-    expect(microsoftSignInUrl('/notes?tab=1')).toBe(
-      '/api/auth/microsoft?returnTo=%2Fnotes%3Ftab%3D1'
     )
   })
 
@@ -50,12 +46,11 @@ describe('cloud auth API', () => {
     useStore.getState().setCloudMeta({
       available: true,
       authEnabled: true,
-      authMethods: { github: true, google: true, microsoft: true, email: true },
+      authMethods: { github: true, google: true, email: true },
     })
     expect(useStore.getState().authMethods).toEqual({
       github: true,
       google: true,
-      microsoft: true,
       email: true,
     })
     useStore.getState().setCloudMeta({ available: true, authEnabled: true })
@@ -64,7 +59,6 @@ describe('cloud auth API', () => {
     expect(useStore.getState().authMethods).toEqual({
       github: false,
       google: false,
-      microsoft: false,
       email: false,
     })
   })

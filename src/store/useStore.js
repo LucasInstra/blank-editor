@@ -151,7 +151,7 @@ export const useStore = create(
       // Cloud sync state (session-only; pages/deletedPages are persisted)
       cloudAvailable: false,
       authEnabled: false,
-      authMethods: { github: false, google: false, microsoft: false, email: false },
+      authMethods: { github: false, google: false, email: false },
       accountUser: null,
       syncStatus: 'idle',
       syncError: null,
@@ -634,23 +634,19 @@ export const useStore = create(
             return {
               cloudAvailable: false,
               authEnabled: false,
-              authMethods: { github: false, google: false, microsoft: false, email: false },
+              authMethods: { github: false, google: false, email: false },
             }
           }
           const nextMethods = authMethods
             ? {
                 github: Boolean(authMethods.github),
                 google: Boolean(authMethods.google),
-                microsoft: Boolean(authMethods.microsoft),
                 email: Boolean(authMethods.email),
               }
             : state.authMethods
           const nextEnabled =
             authEnabled === undefined
-              ? nextMethods.github ||
-                nextMethods.google ||
-                nextMethods.microsoft ||
-                nextMethods.email
+              ? nextMethods.github || nextMethods.google || nextMethods.email
               : Boolean(authEnabled)
           return {
             cloudAvailable: nextAvailable,

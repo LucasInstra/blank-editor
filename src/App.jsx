@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import Layout from './components/Layout'
+import LegalPage from './components/LegalPage'
 import SharedPage from './components/SharedPage'
 import WelcomeScreen from './components/WelcomeScreen'
 import { useStore } from './store/useStore'
@@ -16,6 +17,12 @@ const Editor = lazy(() => import('./components/Editor'))
 function getSharedSlug() {
   if (typeof window === 'undefined') return null
   const match = /^\/s\/([A-Za-z0-9_-]{1,64})\/?$/.exec(window.location.pathname)
+  return match ? match[1] : null
+}
+
+function getLegalPage() {
+  if (typeof window === 'undefined') return null
+  const match = /^\/(privacy|terms)\/?$/.exec(window.location.pathname)
   return match ? match[1] : null
 }
 
@@ -89,6 +96,8 @@ function EditorApp() {
 }
 
 function App() {
+  const legalPage = getLegalPage()
+  if (legalPage) return <LegalPage page={legalPage} />
   const sharedSlug = getSharedSlug()
   if (sharedSlug) return <SharedPage slug={sharedSlug} />
   return <EditorApp />

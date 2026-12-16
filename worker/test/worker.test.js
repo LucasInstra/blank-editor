@@ -136,7 +136,7 @@ describe('worker auth', () => {
     expect(me.data).toEqual({
       user: null,
       authEnabled: true,
-      authMethods: { github: true, google: false, microsoft: false, email: false },
+      authMethods: { github: true, google: false, email: false },
     })
     const health = await api(env, '/api/health')
     expect(health.data).toEqual({ ok: true })
@@ -273,7 +273,6 @@ describe('worker auth', () => {
     expect(me.data.authMethods).toEqual({
       github: true,
       google: true,
-      microsoft: false,
       email: false,
     })
     expect(me.data.user).toMatchObject({
@@ -283,72 +282,6 @@ describe('worker auth', () => {
       email: 'ana@example.com',
     })
     expect(me.data.user.id).toMatch(/^google_/)
-  })
-
-  it('completes Microsoft OAuth and creates an email-backed user', async () => {
-    const env = createEnv({
-      MICROSOFT_CLIENT_ID: 'microsoft-client-id',
-      MICROSOFT_CLIENT_SECRET: 'microsoft-client-secret',
-    })
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url) => {
-        const target = String(url)
-        if (target.includes('login.microsoftonline.com/common/oauth2/v2.0/token')) {
-          return jsonResponse({ access_token: 'microsoft-access-token' })
-        }
-        if (target.includes('graph.microsoft.com/v1.0/me')) {
-          return jsonResponse({
-            id: 'ms-user-1',
-            displayName: 'Bruno Costa',
-            mail: '',
-            userPrincipalName: 'Bruno@Outlook.com',
-          })
-        }
-        throw new Error(`Unexpected fetch: ${target}`)
-      })
-    )
-    const start = await worker.fetch(
-      new Request(
-        `${APP_ORIGIN}/api/auth/microsoft?returnTo=${encodeURIComponent('/notes?tab=1')}`,
-        { method: 'GET' }
-      ),
-      env
-    )
-    expect(start.status).toBe(302)
-    expect(start.headers.get('location')).toContain(
-      'login.microsoftonline.com/common/oauth2/v2.0/authorize'
-    )
-    const state = new URL(start.headers.get('location')).searchParams.get('state')
-    const oauthCookie = cookieHeader(start, 'be_oauth_microsoft')
-    expect(oauthCookie).toBeTruthy()
-
-    const callback = await worker.fetch(
-      new Request(
-        `${APP_ORIGIN}/api/auth/microsoft/callback?code=ms-code&state=${encodeURIComponent(state)}`,
-        { headers: { cookie: oauthCookie } }
-      ),
-      env
-    )
-    expect(callback.status).toBe(302)
-    expect(callback.headers.get('location')).toBe(`${APP_ORIGIN}/notes?tab=1&signed_in=1`)
-    const session = cookieHeader(callback, 'be_session')
-    expect(session).toBeTruthy()
-
-    const me = await api(env, '/api/me', { cookie: session })
-    expect(me.data.authEnabled).toBe(true)
-    expect(me.data.authMethods).toEqual({
-      github: true,
-      google: false,
-      microsoft: true,
-      email: false,
-    })
-    expect(me.data.user).toMatchObject({
-      login: 'bruno',
-      name: 'Bruno Costa',
-      email: 'bruno@outlook.com',
-    })
-    expect(me.data.user.id).toMatch(/^microsoft_/)
   })
 
   it('rejects Google accounts with an unverified email', async () => {
@@ -439,7 +372,6 @@ describe('worker auth', () => {
     expect(me.data.authMethods).toEqual({
       github: true,
       google: false,
-      microsoft: false,
       email: true,
     })
 

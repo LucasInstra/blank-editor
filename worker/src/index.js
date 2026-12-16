@@ -15,10 +15,6 @@ import {
 } from './http.js'
 import { handleGithubCallback, handleGithubStart, handleLogout } from './github.js'
 import { handleGoogleCallback, handleGoogleStart } from './google.js'
-import {
-  handleMicrosoftCallback,
-  handleMicrosoftStart,
-} from './microsoft.js'
 import { handleEmailRequest, handleEmailVerify } from './emailAuth.js'
 import { authMethods } from './accounts.js'
 
@@ -301,7 +297,7 @@ async function handleRequest(request, env) {
     const methods = authMethods(env)
     return json({
       user,
-      authEnabled: methods.github || methods.google || methods.microsoft || methods.email,
+      authEnabled: methods.github || methods.google || methods.email,
       authMethods: methods,
     })
   }
@@ -320,14 +316,6 @@ async function handleRequest(request, env) {
 
   if (path === '/api/auth/google/callback' && method === 'GET') {
     return handleGoogleCallback(request, env)
-  }
-
-  if (path === '/api/auth/microsoft' && method === 'GET') {
-    return handleMicrosoftStart(request, env)
-  }
-
-  if (path === '/api/auth/microsoft/callback' && method === 'GET') {
-    return handleMicrosoftCallback(request, env)
   }
 
   if (path === '/api/auth/email/request' && method === 'POST') {
