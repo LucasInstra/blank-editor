@@ -2,19 +2,26 @@ import { useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { compressImageFileToDataUrl } from '../lib/imageCompress'
+import { resolveAccountProfile } from '../lib/accountProfile'
 import { useModalFocus } from '../lib/useModalFocus'
 
 export default function ProfileModal({ onClose }) {
   const profileName = useStore((s) => s.profileName)
   const profileAvatar = useStore((s) => s.profileAvatar)
   const setProfile = useStore((s) => s.setProfile)
-  const [name, setName] = useState(profileName || '')
-  const [avatar, setAvatar] = useState(profileAvatar || null)
+  const accountUser = useStore((s) => s.accountUser)
+  const accountProfiles = useStore((s) => s.accountProfiles)
+  const setAccountProfile = useStore((s) => s.setAccountProfile)
+  const signedInProfile = resolveAccountProfile(accountUser, accountProfiles)
+  const signedIn = Boolean(accountUser)
+  const [name, setName] = useState(signedInProfile ? signedInProfile.name : profileName || '')
+  const [avatar, setAvatar] = useState(signedInProfile ? signedInProfile.avatar : profileAvatar || null)
   const [busy, setBusy] = useState(false)
   const fileRef = useRef(null)
   const dialogRef = useModalFocus(onClose)
 
-  const display = name.trim() || 'Local'
+  const fallbackName = signedIn ? accountUser.login || 'Account' : 'Local'
+  const display = name.trim() || fallbackName
 
   const handleFile = async (e) => {
     const file = e.target.files?.[0]
@@ -33,7 +40,8 @@ export default function ProfileModal({ onClose }) {
 
   const save = (e) => {
     e.preventDefault()
-    setProfile({ name: name.trim(), avatar })
+    if (signedIn) setAccountProfile({ name: name.trim(), avatar })
+    else setProfile({ name: name.trim(), avatar })
     onClose()
   }
 
@@ -99,7 +107,7 @@ export default function ProfileModal({ onClose }) {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Local"
+              placeholder={signedIn ? accountUser.name?.trim() || accountUser.login || 'Account' : 'Local'}
               maxLength={50}
               className="h-10 min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-3 text-base text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-400 sm:h-9 sm:w-[250px] sm:flex-none sm:text-sm dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-100 dark:focus:border-zinc-500"
             />

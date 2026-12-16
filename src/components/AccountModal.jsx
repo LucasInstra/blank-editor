@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { useModalFocus } from '../lib/useModalFocus'
+import { resolveAccountProfile } from '../lib/accountProfile'
 import {
   githubSignInUrl,
   googleSignInUrl,
@@ -67,6 +68,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
   const authEnabled = useStore((s) => s.authEnabled)
   const authMethods = useStore((s) => s.authMethods)
   const accountUser = useStore((s) => s.accountUser)
+  const accountProfiles = useStore((s) => s.accountProfiles)
   const profileName = useStore((s) => s.profileName)
   const profileAvatar = useStore((s) => s.profileAvatar)
   const syncStatus = useStore((s) => s.syncStatus)
@@ -90,7 +92,9 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
   const emailAvailable = Boolean(methods.email)
   const anyMethodAvailable = githubAvailable || googleAvailable || emailAvailable
 
-  const displayName = accountUser?.name?.trim() || accountUser?.login || ''
+  const signedInProfile = resolveAccountProfile(accountUser, accountProfiles)
+  const displayName = signedInProfile?.name || ''
+  const displayAvatar = signedInProfile?.avatar || null
   const accountSubtitle = accountUser?.email
     ? accountUser.email
     : accountUser?.login?.includes('@')
@@ -264,9 +268,9 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
             ) : accountUser ? (
               <div>
                 <div className="flex items-center gap-3">
-                  {accountUser.avatarUrl ? (
+                  {displayAvatar ? (
                     <img
-                      src={accountUser.avatarUrl}
+                      src={displayAvatar}
                       alt=""
                       referrerPolicy="no-referrer"
                       className="h-9 w-9 shrink-0 rounded-full bg-zinc-100 object-cover dark:bg-zinc-800"

@@ -153,6 +153,7 @@ export const useStore = create(
       authEnabled: false,
       authMethods: { github: false, google: false, email: false },
       accountUser: null,
+      accountProfiles: {},
       syncStatus: 'idle',
       syncError: null,
       lastSyncedAt: null,
@@ -199,6 +200,22 @@ export const useStore = create(
           profileName: name === undefined ? state.profileName : name,
           profileAvatar: avatar === undefined ? state.profileAvatar : avatar,
         })),
+      setAccountProfile: ({ name, avatar }) =>
+        set((state) => {
+          const id = state.accountUser?.id
+          if (!id) return {}
+          const current = state.accountProfiles?.[id] || {}
+          return {
+            accountProfiles: {
+              ...(state.accountProfiles || {}),
+              [id]: {
+                ...current,
+                ...(name !== undefined ? { name } : {}),
+                ...(avatar !== undefined ? { avatar } : {}),
+              },
+            },
+          }
+        }),
       completeWelcome: () => set({ hasSeenWelcome: true }),
       setSelectedWordCount: (count) =>
         set((state) => {
@@ -789,6 +806,7 @@ export const useStore = create(
         spellcheck: state.spellcheck,
         profileName: state.profileName,
         profileAvatar: state.profileAvatar,
+        accountProfiles: state.accountProfiles,
         hasSeenWelcome: state.hasSeenWelcome,
       }),
     }

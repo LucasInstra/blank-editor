@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { MoreHorizontal, Plus, Search } from 'lucide-react'
 import clsx from 'clsx'
 import { useStore, isEmptyDraftPage } from '../store/useStore'
+import { resolveAccountProfile } from '../lib/accountProfile'
 import PageMenu from './PageMenu'
 import { registerEscape } from '../lib/escapeStack'
 
@@ -30,6 +31,7 @@ export default function Sidebar({
   const profileName = useStore((s) => s.profileName)
   const profileAvatar = useStore((s) => s.profileAvatar)
   const accountUser = useStore((s) => s.accountUser)
+  const accountProfiles = useStore((s) => s.accountProfiles)
 
   const [editingPageId, setEditingPageId] = useState(null)
   const [editTitle, setEditTitle] = useState('')
@@ -89,9 +91,11 @@ export default function Sidebar({
 
   if (!isSidebarOpen) return null
 
-  const displayName =
-    profileName.trim() || accountUser?.name?.trim() || accountUser?.login || 'Local profile'
-  const displayAvatar = profileAvatar || accountUser?.avatarUrl || null
+  const signedInProfile = resolveAccountProfile(accountUser, accountProfiles)
+  const displayName = accountUser
+    ? signedInProfile?.name || accountUser.login || 'Account'
+    : profileName.trim() || 'Local profile'
+  const displayAvatar = accountUser ? signedInProfile?.avatar || null : profileAvatar || null
   const isLocalProfile = !accountUser
 
   const startEditing = (page) => {
