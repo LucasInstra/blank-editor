@@ -23,6 +23,7 @@ import {
 import { LARGE_EDIT_CHARS, SNAPSHOT_IDLE_MS } from '../../lib/pageHistory'
 import { getPlainTextStats } from '../../lib/wordStats'
 import { registerEscape } from '../../lib/escapeStack'
+import { useT } from '../../lib/i18n'
 import {
   breakPageHistoryGroup,
   recordPageHistory,
@@ -39,6 +40,7 @@ import LinkDialog from './LinkDialog'
 import MarkdownToolbar from './MarkdownToolbar'
 
 export default function MarkdownEditor({ pageId, content }) {
+  const t = useT()
   const spellcheck = useStore((s) => s.spellcheck)
   const showFixedToolbar = useStore((s) => s.showFixedToolbar)
   const updatePage = useStore((s) => s.updatePage)
@@ -578,14 +580,16 @@ export default function MarkdownEditor({ pageId, content }) {
               </span>
             ))
           ) : (
-            <span className="text-zinc-300 dark:text-zinc-600">Start writing...</span>
+            <span className="text-zinc-300 dark:text-zinc-600">
+              {t('editor.placeholderMarkdown')}
+            </span>
           )}
         </pre>
         <textarea
           ref={textareaRef}
           data-testid="markdown-source"
           value={content}
-          title="Tab indents; press Esc then Tab to move focus"
+          title={t('editor.editorSourceTitle')}
           onChange={handleChange}
           onPaste={handlePaste}
           onDrop={handleDrop}

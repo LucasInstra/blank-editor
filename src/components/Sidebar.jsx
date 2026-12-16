@@ -6,6 +6,7 @@ import { useStore, isEmptyDraftPage } from '../store/useStore'
 import { resolveAccountProfile } from '../lib/accountProfile'
 import PageMenu from './PageMenu'
 import { registerEscape } from '../lib/escapeStack'
+import { useT } from '../lib/i18n'
 
 const ACCOUNT_MENU_ROW =
   'flex w-full items-center rounded-md px-3 py-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800/60'
@@ -18,6 +19,7 @@ export default function Sidebar({
   onOpenAccount,
   onExportAll,
 }) {
+  const t = useT()
   const pages = useStore((s) => s.pages)
   const activePageId = useStore((s) => s.activePageId)
   const addPage = useStore((s) => s.addPage)
@@ -93,8 +95,8 @@ export default function Sidebar({
 
   const signedInProfile = resolveAccountProfile(accountUser, accountProfiles)
   const displayName = accountUser
-    ? signedInProfile?.name || accountUser.login || 'Account'
-    : profileName.trim() || 'Local profile'
+    ? signedInProfile?.name || accountUser.login || t('common.account')
+    : profileName.trim() || t('common.localProfile')
   const displayAvatar = accountUser ? signedInProfile?.avatar || null : profileAvatar || null
   const isLocalProfile = !accountUser
 
@@ -227,7 +229,7 @@ export default function Sidebar({
             ref={inputRef}
             type="text"
             value={editTitle}
-            aria-label="Page title"
+            aria-label={t('sidebar.pageTitle')}
             onChange={(e) => setEditTitle(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
@@ -245,14 +247,19 @@ export default function Sidebar({
             className="min-w-0 flex-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-base text-zinc-900 outline-none focus:border-zinc-500 md:text-xs dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
           />
         ) : (
-          <span className="min-w-0 flex-1 truncate" title={page.title?.trim() || 'Untitled'}>
-            {page.title?.trim() || 'Untitled'}
+          <span
+            className="min-w-0 flex-1 truncate"
+            title={page.title?.trim() || t('sidebar.pageTitleFallback')}
+          >
+            {page.title?.trim() || t('sidebar.pageTitleFallback')}
           </span>
         )}
         {!isEditing && (
           <button
             type="button"
-            aria-label={`Page actions for ${page.title?.trim() || 'Untitled'}`}
+            aria-label={t('sidebar.pageActions', {
+              title: page.title?.trim() || t('sidebar.pageTitleFallback'),
+            })}
             onClick={(e) => openRowMenu(e, page)}
             className={clsx(
               'flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-opacity hover:bg-zinc-300/60 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200',
@@ -272,7 +279,7 @@ export default function Sidebar({
     <>
       <button
         type="button"
-        aria-label="Close sidebar"
+        aria-label={t('sidebar.closeSidebar')}
         className="fixed inset-0 z-[53] bg-black/40 md:hidden"
         onClick={toggleSidebar}
       />
@@ -291,22 +298,24 @@ export default function Sidebar({
               <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-blue-500 text-white">
                 <Plus size={12} strokeWidth={3} />
               </span>
-              <span className="min-w-0 flex-1 truncate">New page</span>
+              <span className="min-w-0 flex-1 truncate">{t('sidebar.newPage')}</span>
             </button>
           </div>
 
           {!hasListedPages ? (
             <div>
-              <div className="px-2 pb-1 text-xs text-zinc-400 dark:text-zinc-500">Pages</div>
+              <div className="px-2 pb-1 text-xs text-zinc-400 dark:text-zinc-500">
+                {t('sidebar.pages')}
+              </div>
               <p className="px-2 py-1 text-xs text-zinc-400 dark:text-zinc-500">
-                Your pages will appear here
+                {t('sidebar.emptyPages')}
               </p>
             </div>
           ) : (
             <div
               ref={listRef}
               role="listbox"
-              aria-label="Pages"
+              aria-label={t('sidebar.pages')}
               tabIndex={0}
               onKeyDown={handleListKeyDown}
               className="flex flex-col gap-3 rounded-md outline-none"
@@ -324,12 +333,14 @@ export default function Sidebar({
                     if (draggedPage && !draggedPage.pinnedAt) pinPage(draggedPage.id)
                   }}
                 >
-                  <div className="px-2 pb-1 text-xs text-zinc-400 dark:text-zinc-500">Pinned</div>
+                  <div className="px-2 pb-1 text-xs text-zinc-400 dark:text-zinc-500">
+                    {t('sidebar.pinned')}
+                  </div>
                   {pinned.length > 0 ? (
                     <div className="space-y-px">{pinned.map((page) => renderRow(page))}</div>
                   ) : (
                     <div className="mx-1 rounded-lg border border-dashed border-zinc-300 px-2 py-2 text-xs text-zinc-400 dark:border-zinc-700 dark:text-zinc-500">
-                      Drop here to pin
+                      {t('sidebar.dropToPin')}
                     </div>
                   )}
                 </section>
@@ -347,10 +358,14 @@ export default function Sidebar({
                   if (draggedPage?.pinnedAt) unpinPage(draggedPage.id)
                 }}
               >
-                <div className="px-2 pb-1 text-xs text-zinc-400 dark:text-zinc-500">Pages</div>
+                <div className="px-2 pb-1 text-xs text-zinc-400 dark:text-zinc-500">
+                  {t('sidebar.pages')}
+                </div>
                 {unpinned.length === 0 ? (
                   <p className="h-8 px-2 text-xs leading-8 text-zinc-400 dark:text-zinc-500">
-                    {pinned.length > 0 ? 'Drag a pin here to unpin it' : 'Your pages will appear here'}
+                    {pinned.length > 0
+                      ? t('sidebar.emptyPinnedDrop')
+                      : t('sidebar.emptyPages')}
                   </p>
                 ) : (
                   <div className="space-y-px">{unpinned.map((page) => renderRow(page))}</div>
@@ -364,7 +379,7 @@ export default function Sidebar({
           <div className="relative min-w-0 flex-1">
             <button
               type="button"
-              aria-label="Account menu"
+              aria-label={t('sidebar.accountMenu')}
               aria-haspopup="menu"
               aria-expanded={accountMenu}
               onClick={() => setAccountMenu((v) => !v)}
@@ -386,9 +401,9 @@ export default function Sidebar({
               {isLocalProfile && (
                 <span
                   className="ml-auto shrink-0 rounded-full border border-zinc-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/70 dark:text-zinc-400"
-                  title="Local profile: pages are stored in this browser only"
+                  title={t('sidebar.localProfileHint')}
                 >
-                  Local
+                  {t('common.local')}
                 </span>
               )}
             </button>
@@ -396,22 +411,22 @@ export default function Sidebar({
               <>
                 <button
                   type="button"
-                  aria-label="Close account menu"
+                  aria-label={t('sidebar.closeAccountMenu')}
                   className="fixed inset-0 z-40 cursor-default"
                   onClick={() => setAccountMenu(false)}
                 />
                 <div
                   role="menu"
-                  aria-label="Account"
+                  aria-label={t('sidebar.account')}
                   className="absolute bottom-full left-0 z-50 mb-2 w-[220px] rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
                 >
                   <div className="px-3 py-2">
                     <div className="truncate text-xs font-semibold text-zinc-700 dark:text-zinc-200">
-                      {isLocalProfile ? 'Local profile' : displayName}
+                      {isLocalProfile ? t('common.localProfile') : displayName}
                     </div>
                     <div className="mt-0.5 truncate text-[11px] text-zinc-400 dark:text-zinc-500">
                       {isLocalProfile
-                        ? 'Stored in this browser only'
+                        ? t('sidebar.storedBrowserOnly')
                         : accountUser?.email || `@${accountUser?.login || ''}`}
                     </div>
                   </div>
@@ -425,7 +440,7 @@ export default function Sidebar({
                       onOpenAccount?.()
                     }}
                   >
-                    Account
+                    {t('sidebar.account')}
                   </button>
                   <div className="my-1 h-px bg-zinc-100 dark:bg-zinc-800" aria-hidden />
                   <button
@@ -437,7 +452,7 @@ export default function Sidebar({
                       onExportAll?.()
                     }}
                   >
-                    Export pages
+                    {t('sidebar.exportPages')}
                   </button>
                 </div>
               </>
@@ -445,8 +460,8 @@ export default function Sidebar({
           </div>
           <button
             type="button"
-            aria-label="Search"
-            title="Search"
+            aria-label={t('sidebar.search')}
+            title={t('sidebar.search')}
             onClick={() => onOpenSearch?.()}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
           >
@@ -460,7 +475,7 @@ export default function Sidebar({
           <>
             <button
               type="button"
-              aria-label="Close page menu"
+              aria-label={t('sidebar.closePageMenu')}
               className="fixed inset-0 z-[55] cursor-default"
               onClick={() => setMenu(null)}
             />

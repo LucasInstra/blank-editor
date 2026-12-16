@@ -14,6 +14,7 @@ import {
 import { useStore } from '../store/useStore'
 import { useModalFocus } from '../lib/useModalFocus'
 import { resolveAccountProfile } from '../lib/accountProfile'
+import { useT } from '../lib/i18n'
 import {
   githubSignInUrl,
   googleSignInUrl,
@@ -63,6 +64,7 @@ function formatSyncTime(timestamp) {
 }
 
 export default function AccountModal({ onClose, onEditProfile, onExportPages, onDeleteAll }) {
+  const t = useT()
   const pageCount = useStore((s) => s.pages.length)
   const cloudAvailable = useStore((s) => s.cloudAvailable)
   const authEnabled = useStore((s) => s.authEnabled)
@@ -101,28 +103,28 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
       ? accountUser.login
       : `@${accountUser?.login || ''}`
   const initial = displayName.slice(0, 1).toUpperCase() || '?'
-  const localName = profileName.trim() || 'Local profile'
+  const localName = profileName.trim() || t('common.localProfile')
   const localInitial = localName.slice(0, 1).toUpperCase() || 'L'
   const isLocal = !accountUser
   const statusText =
     syncStatus === 'syncing'
-      ? 'Syncing…'
+      ? t('account.syncingStatus')
       : syncStatus === 'offline'
-        ? 'Offline, will retry'
+        ? t('account.offlineRetry')
         : syncStatus === 'error'
-          ? syncError || 'Sync failed'
+          ? syncError || t('account.syncFailed')
           : syncStatus === 'synced'
             ? lastSyncedAt
-              ? `Synced at ${formatSyncTime(lastSyncedAt)}`
-              : 'Synced'
-            : 'Ready'
+              ? t('account.syncedAt', { time: formatSyncTime(lastSyncedAt) })
+              : t('account.synced')
+            : t('account.ready')
 
   const handleSync = async () => {
     setBusy('sync')
     setActionError('')
     try {
       const result = await syncNow({ force: true })
-      if (result?.error) setActionError(result.error.message || 'Sync failed')
+      if (result?.error) setActionError(result.error.message || t('account.syncFailed'))
     } finally {
       setBusy(null)
     }
@@ -134,7 +136,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
     try {
       await signOut()
     } catch (err) {
-      setActionError(err?.message || 'Could not sign out')
+      setActionError(err?.message || t('account.signOutError'))
     } finally {
       setBusy(null)
     }
@@ -148,9 +150,9 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
     try {
       await requestEmailCode(email.trim())
       setEmailSent(true)
-      setEmailMessage(`Code sent to ${email.trim()}. It expires in 10 minutes.`)
+      setEmailMessage(t('account.codeSent', { email: email.trim() }))
     } catch (err) {
-      setEmailError(err?.message || 'Could not send the code')
+      setEmailError(err?.message || t('account.sendError'))
     } finally {
       setEmailBusy(null)
     }
@@ -164,7 +166,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
       await verifyEmailCode(email.trim(), emailCode.trim())
       const data = await probeCloud()
       if (!data?.user) {
-        setEmailError('Signed in, but the session could not be confirmed. Try again.')
+        setEmailError(t('account.codeNotConfirmed'))
         return
       }
       setShowEmailForm(false)
@@ -172,7 +174,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
       setEmailCode('')
       setEmailMessage('')
     } catch (err) {
-      setEmailError(err?.message || 'Could not verify the code')
+      setEmailError(err?.message || t('account.verifyError'))
     } finally {
       setEmailBusy(null)
     }
@@ -183,11 +185,11 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
       className="fixed inset-0 z-[110] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Account"
+      aria-label={t('account.title')}
     >
       <button
         type="button"
-        aria-label="Close account"
+        aria-label={t('common.close')}
         className="absolute inset-0 bg-zinc-950/40 backdrop-blur-[1px] dark:bg-black/60"
         onClick={onClose}
       />
@@ -198,7 +200,9 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
       >
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-100 bg-white px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex min-w-0 items-center gap-2">
-            <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-50">Account</h2>
+            <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-50">
+              {t('account.title')}
+            </h2>
             <span
               className={
                 isLocal
@@ -209,17 +213,17 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
               {isLocal ? (
                 <>
                   <HardDrive size={10} aria-hidden="true" />
-                  Local profile
+                  {t('common.localProfile')}
                 </>
               ) : (
-                'Cloud account'
+                t('common.cloudAccount')
               )}
             </span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close account"
+            aria-label={t('common.close')}
             className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
           >
             <X size={17} />
@@ -245,8 +249,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                     {localName}
                   </div>
                   <p className="mt-0.5 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
-                    Pages and settings are stored only in this browser. Sign in to sync across
-                    devices.
+                    {t('account.localCardBody')}
                   </p>
                 </div>
               </div>
@@ -259,9 +262,11 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
               <div className="flex items-start gap-2.5 text-sm text-zinc-500 dark:text-zinc-400">
                 <CloudOff size={17} className="mt-0.5 shrink-0" />
                 <div>
-                  <div className="font-medium text-zinc-700 dark:text-zinc-200">Cloud sync</div>
-                  <div className="mt-0.5 text-xs">
-                    Not available in this build. Pages stay in this browser.
+                  <div className="font-medium text-zinc-700 dark:text-zinc-200">
+                    {t('account.cloudUnavailableTitle')}
+                  </div>
+                  <div className="mt-0.5 text-xs leading-5">
+                    {t('account.cloudUnavailableBody')}
                   </div>
                 </div>
               </div>
@@ -295,7 +300,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                   role="status"
                   aria-live="polite"
                 >
-                  {busy === 'sync' ? 'Syncing…' : statusText}
+                  {busy === 'sync' ? t('account.syncingStatus') : statusText}
                 </div>
                 {actionError && (
                   <div className="mt-1 text-xs text-red-600 dark:text-red-400">{actionError}</div>
@@ -311,7 +316,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                       size={13}
                       className={busy === 'sync' ? 'animate-spin' : undefined}
                     />
-                    Sync now
+                    {t('account.syncNow')}
                   </button>
                   <button
                     type="button"
@@ -320,7 +325,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                     className={smallButton}
                   >
                     <LogOut size={13} />
-                    Sign out
+                    {t('account.signOut')}
                   </button>
                 </div>
               </div>
@@ -330,11 +335,10 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                   <Cloud size={17} className="mt-0.5 shrink-0 text-zinc-400 dark:text-zinc-500" />
                   <div>
                     <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-                      Sync across devices
+                      {t('account.syncTitle')}
                     </div>
                     <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
-                      Continue with an account to back up pages and publish public links. Your
-                      local pages stay on this device and merge on first sync.
+                      {t('account.syncBody')}
                     </p>
                   </div>
                 </div>
@@ -347,7 +351,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                       <span className={providerIconClass}>
                         <GoogleIcon />
                       </span>
-                      <span className="flex-1">Continue with Google</span>
+                      <span className="flex-1">{t('account.continueGoogle')}</span>
                       <ChevronRight size={15} className="text-zinc-400 dark:text-zinc-500" />
                     </a>
                   )}
@@ -356,7 +360,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                       <span className={providerIconClass}>
                         <Github size={15} />
                       </span>
-                      <span className="flex-1">Continue with GitHub</span>
+                      <span className="flex-1">{t('account.continueGithub')}</span>
                       <ChevronRight size={15} className="text-zinc-400 dark:text-zinc-500" />
                     </a>
                   )}
@@ -374,7 +378,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                       <span className={providerIconClass}>
                         <Mail size={15} />
                       </span>
-                      <span className="flex-1">Continue with email</span>
+                      <span className="flex-1">{t('account.continueEmail')}</span>
                       <ChevronRight
                         size={15}
                         className={`text-zinc-400 transition-transform duration-200 dark:text-zinc-500 ${showEmailForm ? 'rotate-90' : ''}`}
@@ -390,7 +394,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                     {!emailSent ? (
                       <>
                         <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-300">
-                          Email address
+                          {t('account.emailLabel')}
                           <input
                             type="email"
                             required
@@ -399,7 +403,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                             value={email}
                             disabled={emailBusy !== null}
                             onChange={(e) => setEmail(e.target.value)}
-                            placeholder="you@example.com"
+                            placeholder={t('account.emailPlaceholder')}
                             className="mt-1.5 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-base text-zinc-900 outline-none transition-colors focus:border-zinc-400 disabled:opacity-60 sm:py-1.5 sm:text-sm dark:border-zinc-700 dark:bg-zinc-900/70 dark:text-zinc-100 dark:focus:border-zinc-500"
                           />
                         </label>
@@ -413,7 +417,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                           disabled={emailBusy !== null}
                           className="mt-3 flex h-9 w-full items-center justify-center rounded-lg bg-zinc-900 px-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
                         >
-                          {emailBusy === 'send' ? 'Sending...' : 'Send code'}
+                          {emailBusy === 'send' ? t('account.sending') : t('account.sendCode')}
                         </button>
                         <button
                           type="button"
@@ -424,16 +428,17 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                           }}
                           className="mt-2 w-full text-center text-xs text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
                         >
-                          Cancel
+                          {t('common.cancel')}
                         </button>
                       </>
                     ) : (
                       <>
                         <p className="text-xs leading-5 text-zinc-500 dark:text-zinc-400" role="status">
-                          {emailMessage || `Code sent to ${email.trim()}. It expires in 10 minutes.`}
+                          {emailMessage ||
+                            t('account.codeSent', { email: email.trim() })}
                         </p>
                         <label className="mt-3 block text-xs font-medium text-zinc-600 dark:text-zinc-300">
-                          6-digit code
+                          {t('account.codeLabel')}
                           <input
                             type="text"
                             required
@@ -447,7 +452,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                             onChange={(e) =>
                               setEmailCode(e.target.value.replace(/\D/g, '').slice(0, 6))
                             }
-                            placeholder="123456"
+                            placeholder={t('account.codePlaceholder')}
                             className="mt-1.5 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-base tracking-[0.25em] text-zinc-900 outline-none transition-colors focus:border-zinc-400 sm:py-1.5 sm:text-sm dark:border-zinc-700 dark:bg-zinc-900/70 dark:text-zinc-100 dark:focus:border-zinc-500"
                           />
                         </label>
@@ -461,7 +466,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                           disabled={emailBusy !== null || emailCode.length !== 6}
                           className="mt-3 flex h-9 w-full items-center justify-center rounded-lg bg-zinc-900 px-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
                         >
-                          {emailBusy === 'verify' ? 'Verifying...' : 'Verify code'}
+                          {emailBusy === 'verify' ? t('account.verifying') : t('account.verifyCode')}
                         </button>
                         <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
                           <button
@@ -475,7 +480,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                             }}
                             className="text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
                           >
-                            Change email
+                            {t('account.changeEmail')}
                           </button>
                           <button
                             type="button"
@@ -483,7 +488,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                             onClick={() => void handleSendEmailCode()}
                             className="font-medium text-zinc-600 transition-colors hover:text-zinc-900 disabled:opacity-50 dark:text-zinc-300 dark:hover:text-zinc-100"
                           >
-                            Resend code
+                            {t('account.resendCode')}
                           </button>
                         </div>
                       </>
@@ -496,10 +501,10 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
                 <CloudOff size={17} className="mt-0.5 shrink-0" />
                 <div>
                   <div className="font-medium text-zinc-700 dark:text-zinc-200">
-                    Cloud sign-in unavailable
+                    {t('account.signInUnavailableTitle')}
                   </div>
                   <div className="mt-0.5 text-xs leading-5">
-                    You are using a local profile. Pages stay in this browser.
+                    {t('account.signInUnavailableBody')}
                   </div>
                 </div>
               </div>
@@ -507,26 +512,37 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
           </div>
 
           <div className="flex items-center justify-between py-2.5 text-sm">
-            <span className="font-medium text-zinc-700 dark:text-zinc-100">Storage</span>
+            <span className="font-medium text-zinc-700 dark:text-zinc-100">
+              {t('common.storage')}
+            </span>
             <span className="text-zinc-400 dark:text-zinc-500">
-              {cloudAvailable && accountUser ? 'This browser + cloud' : 'This browser only'}
+              {cloudAvailable && accountUser
+                ? t('common.browserAndCloud')
+                : t('common.browserOnly')}
             </span>
           </div>
           <div className="flex items-center justify-between py-2.5 text-sm">
-            <span className="font-medium text-zinc-700 dark:text-zinc-100">Pages</span>
+            <span className="font-medium text-zinc-700 dark:text-zinc-100">
+              {t('common.pages')}
+            </span>
             <span className="text-zinc-400 dark:text-zinc-500">
-              {pageCount} {pageCount === 1 ? 'page' : 'pages'}
+              {t('account.pagesCount', {
+                count: pageCount,
+                label: pageCount === 1 ? t('account.page') : t('account.pagesPlural'),
+              })}
             </span>
           </div>
 
           <div className="my-2 h-px bg-zinc-100 dark:bg-zinc-800" aria-hidden />
 
           <button type="button" onClick={onEditProfile} className={rowButton}>
-            <span>{isLocal ? 'Edit local profile' : 'Edit profile'}</span>
+            <span>
+              {isLocal ? t('common.editLocalProfile') : t('common.editProfile')}
+            </span>
             <ChevronRight size={16} className="text-zinc-400 dark:text-zinc-500" />
           </button>
           <button type="button" onClick={onExportPages} className={rowButton}>
-            <span>Export pages</span>
+            <span>{t('common.exportPages')}</span>
             <Download size={16} className="text-zinc-400 dark:text-zinc-500" />
           </button>
 
@@ -537,7 +553,7 @@ export default function AccountModal({ onClose, onEditProfile, onExportPages, on
             onClick={onDeleteAll}
             className="flex w-full items-center py-2.5 text-left text-sm font-medium text-red-600 transition-colors hover:text-red-500 dark:text-red-400 dark:hover:text-red-300"
           >
-            Delete all pages
+            {t('common.deleteAllPages')}
           </button>
         </div>
       </div>

@@ -23,6 +23,8 @@ import { normalizeImageOffset, offsetAttributes } from '../../lib/imageOffset'
 import { pasteWithoutFormatting } from './pastePlain'
 import { ImagePasteDrop } from './imagePasteDrop'
 import { ModeSwitchHistory } from './modeSwitchHistory'
+import { useStore } from '../../store/useStore'
+import { translate } from '../../lib/i18n'
 
 const PastePlainShortcut = Extension.create({
   name: 'pastePlainShortcut',
@@ -496,12 +498,13 @@ export const editorExtensions = [
   HighlightNoShortcut.configure({ multicolor: false }),
   Placeholder.configure({
     placeholder: () => {
+      const language = useStore.getState().language
       try {
         return window.localStorage.getItem('blank-editor-slash-hint') === '1'
-          ? 'Start writing...'
-          : 'Start writing, or type / for commands'
+          ? translate(language, 'editor.placeholderRichUsed')
+          : translate(language, 'editor.placeholderRich')
       } catch {
-        return 'Start writing...'
+        return translate(language, 'editor.placeholderRichUsed')
       }
     },
   }),

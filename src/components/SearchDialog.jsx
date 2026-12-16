@@ -3,6 +3,7 @@ import { FileText, Search } from 'lucide-react'
 import clsx from 'clsx'
 import { useStore } from '../store/useStore'
 import { pageSearchGroups } from '../lib/searchPages'
+import { useT } from '../lib/i18n'
 import { useModalFocus } from '../lib/useModalFocus'
 
 function HighlightedSnippet({ snippet }) {
@@ -30,6 +31,7 @@ function HighlightedSnippet({ snippet }) {
 }
 
 function SearchDialogContent({ onClose }) {
+  const t = useT()
   const pages = useStore((s) => s.pages)
   const activePageId = useStore((s) => s.activePageId)
   const setActivePage = useStore((s) => s.setActivePage)
@@ -86,17 +88,23 @@ function SearchDialogContent({ onClose }) {
   }
 
   let flatIndex = -1
+  const localizeGroupLabel = (label) => {
+    if (label === 'This page') return t('search.thisPage')
+    if (label === 'Other pages') return t('search.otherPages')
+    if (label === 'Pages') return t('search.pages')
+    return label
+  }
 
   return (
     <div
       className="fixed inset-0 z-[100] flex items-start justify-center px-3 pt-[max(0.75rem,12dvh)] sm:px-6 sm:pt-[12vh]"
       role="dialog"
       aria-modal="true"
-      aria-label="Search pages"
+      aria-label={t('search.aria')}
     >
       <button
         type="button"
-        aria-label="Close search"
+        aria-label={t('search.close')}
         className="absolute inset-0 bg-zinc-950/30 backdrop-blur-[1px]"
         onClick={onClose}
       />
@@ -116,8 +124,8 @@ function SearchDialogContent({ onClose }) {
               setSelectedIndex(0)
             }}
             onKeyDown={onInputKeyDown}
-            placeholder="Search pages"
-            aria-label="Search pages"
+            placeholder={t('search.placeholder')}
+            aria-label={t('search.placeholder')}
             enterKeyHint="search"
             className="w-full min-w-0 bg-transparent py-3.5 text-base text-zinc-900 placeholder:text-zinc-400 focus:outline-none sm:text-sm dark:text-zinc-100"
           />
@@ -129,16 +137,16 @@ function SearchDialogContent({ onClose }) {
               {hasQuery ? (
                 <>
                   <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
-                    Nothing found
+                    {t('search.nothingFound')}
                   </p>
-                  <p className="mt-1 text-xs text-zinc-500">Try another search term</p>
+                  <p className="mt-1 text-xs text-zinc-500">{t('search.tryAnother')}</p>
                 </>
               ) : (
                 <>
                   <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
-                    Nothing recent yet
+                    {t('search.nothingRecent')}
                   </p>
-                  <p className="mt-1 text-xs text-zinc-500">Start writing, or search above</p>
+                  <p className="mt-1 text-xs text-zinc-500">{t('search.startWriting')}</p>
                 </>
               )}
             </div>
@@ -146,7 +154,7 @@ function SearchDialogContent({ onClose }) {
             groups.map((group) => (
               <div key={group.label} className="mb-2 last:mb-0">
                 <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
-                  {group.label}
+                  {localizeGroupLabel(group.label)}
                 </div>
                 <ul>
                   {group.rows.map((row) => {
@@ -189,9 +197,9 @@ function SearchDialogContent({ onClose }) {
         </div>
 
         <div className="flex shrink-0 items-center gap-3 border-t border-zinc-100 px-4 py-2 text-[11px] text-zinc-400 dark:border-zinc-800">
-          <span>↑↓ navigate</span>
-          <span>↵ open</span>
-          <span>esc close</span>
+          <span>↑↓ {t('search.navigate')}</span>
+          <span>↵ {t('search.open')}</span>
+          <span>{t('search.closeKey')}</span>
         </div>
       </div>
     </div>

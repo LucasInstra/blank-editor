@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { useModalFocus } from '../lib/useModalFocus'
+import { useT } from '../lib/i18n'
 
 export function ConfirmDialog({
   title,
@@ -11,6 +12,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }) {
+  const t = useT()
   const dialogRef = useModalFocus(onCancel)
   return (
     <div
@@ -21,7 +23,7 @@ export function ConfirmDialog({
     >
       <button
         type="button"
-        aria-label="Close dialog"
+        aria-label={t('confirm.closeDialog')}
         className="absolute inset-0 bg-zinc-950/40 backdrop-blur-[2px]"
         onClick={onCancel}
       />
@@ -70,6 +72,7 @@ export function PromptDialog({
   onConfirm,
   onCancel,
 }) {
+  const t = useT()
   const [value, setValue] = useState(initialValue)
   const inputRef = useRef(null)
   const dialogRef = useModalFocus(onCancel)
@@ -98,7 +101,7 @@ export function PromptDialog({
     >
       <button
         type="button"
-        aria-label="Close dialog"
+        aria-label={t('confirm.closeDialog')}
         className="absolute inset-0 bg-zinc-950/40 backdrop-blur-[2px]"
         onClick={onCancel}
       />
@@ -128,7 +131,7 @@ export function PromptDialog({
             onClick={onCancel}
             className="rounded-md border border-zinc-200 px-3.5 py-2 text-sm text-zinc-600 transition-colors hover:bg-zinc-100 sm:px-3 sm:py-1.5 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="submit"

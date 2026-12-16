@@ -3,6 +3,7 @@ import RightPanel from './RightPanel'
 import { SHORTCUT_GROUPS } from '../lib/shortcuts'
 import { isApplePlatform } from '../lib/platform'
 import { useStore } from '../store/useStore'
+import { useT } from '../lib/i18n'
 
 function KeyCaps({ keys }) {
   if (!keys) return null
@@ -21,31 +22,36 @@ function KeyCaps({ keys }) {
   )
 }
 
-function itemLabel(item, toggles) {
+function itemLabel(item, toggles, t) {
   switch (item.id) {
     case 'formatting-toolbar':
-      return toggles.showFixedToolbar ? 'Hide formatting' : 'Show formatting'
+      return toggles.showFixedToolbar
+        ? t('shortcuts.hideFormatting')
+        : t('shortcuts.showFormatting')
     case 'counter':
-      return toggles.showCounter ? 'Hide counter' : 'Show counter'
+      return toggles.showCounter ? t('shortcuts.hideCounter') : t('shortcuts.counter')
     case 'spellcheck':
-      return toggles.spellcheck ? 'Hide spellcheck' : 'Show spellcheck'
+      return toggles.spellcheck
+        ? t('shortcuts.hideSpellcheck')
+        : t('shortcuts.spellcheck')
     default:
-      return item.label
+      return t(`shortcuts.${item.id}`)
   }
 }
 
 export default function ShortcutsPanel({ onClose, onAction }) {
+  const t = useT()
   const showFixedToolbar = useStore((s) => s.showFixedToolbar)
   const showCounter = useStore((s) => s.showCounter)
   const spellcheck = useStore((s) => s.spellcheck)
   const toggles = { showFixedToolbar, showCounter, spellcheck }
   return (
-    <RightPanel title="Shortcuts" onClose={onClose} width={330}>
+    <RightPanel title={t('shortcuts.title')} onClose={onClose} width={330}>
       <div className="space-y-4 px-2 py-1">
         {SHORTCUT_GROUPS.map((group) => (
           <section key={group.title}>
             <h3 className="px-2 pb-1 text-xs font-medium text-zinc-400 dark:text-zinc-500">
-              {group.title}
+              {t(`shortcuts.group${group.title.replace(/\s+/g, '')}`)}
             </h3>
             <ul>
               {group.items.map((item) => {
@@ -68,7 +74,7 @@ export default function ShortcutsPanel({ onClose, onAction }) {
                           : 'cursor-default text-zinc-600 dark:text-zinc-400'
                       )}
                     >
-                      <span>{itemLabel(item, toggles)}</span>
+                      <span>{itemLabel(item, toggles, t)}</span>
                       <KeyCaps keys={item.keys} />
                     </button>
                   </li>

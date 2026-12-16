@@ -175,6 +175,7 @@ export const useStore = create(
       theme: 'system',
       typeface: 'sans',
       textSize: 'regular',
+      language: 'en',
       spellcheck: false,
       profileName: '',
       profileAvatar: null,
@@ -194,6 +195,7 @@ export const useStore = create(
       setTheme: (theme) => set({ theme }),
       setTypeface: (typeface) => set({ typeface }),
       setTextSize: (textSize) => set({ textSize }),
+      setLanguage: (language) => set({ language: language === 'pt-BR' ? 'pt-BR' : 'en' }),
       toggleSpellcheck: () => set((state) => ({ spellcheck: !state.spellcheck })),
       setProfile: ({ name, avatar }) =>
         set((state) => ({
@@ -803,6 +805,7 @@ export const useStore = create(
         theme: state.theme,
         typeface: state.typeface,
         textSize: state.textSize,
+        language: state.language,
         spellcheck: state.spellcheck,
         profileName: state.profileName,
         profileAvatar: state.profileAvatar,

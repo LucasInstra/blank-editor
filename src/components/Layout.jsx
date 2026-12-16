@@ -11,11 +11,12 @@ import ProfileModal from './ProfileModal'
 import ShareLinkControls from './ShareLinkControls'
 import { ConfirmDialog, PromptDialog } from './ConfirmDialog'
 import { useStore, isEmptyDraftPage } from '../store/useStore'
+import { useT } from '../lib/i18n'
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import { getTextStats } from '../lib/wordStats'
 import { titleFromMarkdown } from '../lib/markdown'
-import { THEME_OPTIONS, optionLabel, resolveTheme } from '../lib/editorPreferences'
+import { resolveTheme } from '../lib/editorPreferences'
 import { tip } from './editor/toolbarTips'
 import { shortcutLabel } from '../lib/platform'
 import { registerEscape } from '../lib/escapeStack'
@@ -57,6 +58,7 @@ const popoverRow =
   'flex w-full items-center rounded-md px-3 py-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800/60'
 
 export default function Layout({ children }) {
+  const t = useT()
   const isSidebarOpen = useStore((s) => s.isSidebarOpen)
   const toggleSidebar = useStore((s) => s.toggleSidebar)
   const activePageId = useStore((s) => s.activePageId)
@@ -126,8 +128,8 @@ export default function Layout({ children }) {
   const toggleTheme = useCallback(() => {
     const next = isDark ? 'light' : 'dark'
     setTheme(next)
-    showToast(`Theme: ${optionLabel(THEME_OPTIONS, next)}`)
-  }, [isDark, setTheme, showToast])
+    showToast(t('layout.themeLabel', { theme: t(`option.${next}`) }))
+  }, [isDark, setTheme, showToast, t])
 
   const toggleFullScreen = useCallback(() => {
     if (!document.fullscreenElement) {
@@ -145,22 +147,22 @@ export default function Layout({ children }) {
     setShowHistory(false)
     if (isFocusMode) {
       setIsFocusMode(false)
-      showToast('Focus mode off')
+      showToast(t('layout.focusOff'))
     } else {
       setIsFocusMode(true)
-      showToast('Focus mode on · Esc to exit')
+      showToast(t('layout.focusOn'))
     }
-  }, [isFocusMode, showToast])
+  }, [isFocusMode, showToast, t])
 
   const handleSaveVersion = useCallback(() => {
     const id = useStore.getState().activePageId
     if (!id) return
     useStore.getState().savePageSnapshot(id, {
       source: 'manual',
-      label: 'Saved version',
+      label: t('layout.savedVersion'),
     })
-    showToast('Version saved')
-  }, [showToast])
+    showToast(t('layout.versionSaved'))
+  }, [showToast, t])
 
   const openHistory = useCallback(
     (pageId) => {
@@ -230,12 +232,16 @@ export default function Layout({ children }) {
     const page = useStore.getState().pages.find((p) => p.id === pageId)
     if (!page) return
     setShowPageMenu(false)
-    setConfirmDelete({ type: 'page', pageId, title: page.title?.trim() || 'Untitled' })
-  }, [])
+    setConfirmDelete({
+      type: 'page',
+      pageId,
+      title: page.title?.trim() || t('common.untitled'),
+    })
+  }, [t])
 
   const activePage = pages.find((p) => p.id === activePageId)
   const activeSnapshots = pageSnapshots[activePageId] || []
-  const pageTitle = activePage?.title?.trim() || 'Untitled'
+  const pageTitle = activePage?.title?.trim() || t('common.untitled')
   const pageContent = activePage?.content || ''
   const wordCount = getTextStats(pageContent).wordCount
   const tabTitle = activePage
@@ -257,11 +263,11 @@ export default function Layout({ children }) {
     if (!activePage) return
     try {
       await navigator.clipboard.writeText(pageContent)
-      showToast('Copied to clipboard')
+      showToast(t('layout.copied'))
       setShowShareMenu(false)
     } catch (err) {
       console.error('Failed to copy!', err)
-      showToast('Could not copy')
+      showToast(t('layout.copyFailed'))
     }
   }
 
@@ -324,20 +330,25 @@ export default function Layout({ children }) {
       else if (formatId === 'jpg') await handleExportJPG(page)
       else if (formatId === 'pdf') await handleExportPDF(page)
       setShowShareMenu(false)
-      showToast(`Exported as ${formatLabel(formatId)}`)
+      showToast(t('layout.exportedAs', { format: formatLabel(formatId) }))
     } catch (err) {
       console.error(err)
-      showToast('Export failed')
+      showToast(t('layout.exportFailed'))
     }
   }
 
   const handleExportAll = async () => {
     try {
       const count = await exportAllPagesZip(useStore.getState().pages)
-      showToast(`Exported ${count} ${count === 1 ? 'page' : 'pages'} as Markdown`)
+      showToast(
+        t('layout.exportedPages', {
+          count,
+          label: count === 1 ? t('account.page') : t('account.pagesPlural'),
+        })
+      )
     } catch (err) {
       console.error(err)
-      showToast('Export failed')
+      showToast(t('layout.exportFailed'))
     }
   }
 
@@ -350,20 +361,20 @@ export default function Layout({ children }) {
         !lower.endsWith('.markdown') &&
         !lower.endsWith('.text')
       ) {
-        showToast('Only Markdown (.md) and text (.txt) files are supported')
+        showToast(t('layout.importUnsupported'))
         return
       }
       try {
         const text = await file.text()
         const title = titleFromFilename(file.name)
         importPage({ title, content: text })
-        showToast(`Imported "${title}"`)
+        showToast(t('layout.imported', { title }))
       } catch (err) {
         console.error(err)
-        showToast('Import failed')
+        showToast(t('layout.importFailed'))
       }
     },
-    [importPage, showToast]
+    [importPage, showToast, t]
   )
 
   // Drag a single .md/.txt file anywhere to import it as a page. Any file drop
@@ -379,7 +390,7 @@ export default function Layout({ children }) {
       if (e.defaultPrevented) return
       e.preventDefault()
       if (files.length !== 1) {
-        showToast('Please drop only one file at a time')
+        showToast(t('layout.dropOneFile'))
         return
       }
       const file = files[0]
@@ -393,7 +404,7 @@ export default function Layout({ children }) {
       ) {
         void importTextFile(file)
       } else {
-        showToast('Only Markdown (.md) and text (.txt) files are supported')
+        showToast(t('layout.importUnsupported'))
       }
     }
     document.addEventListener('dragover', onDragOver)
@@ -402,7 +413,7 @@ export default function Layout({ children }) {
       document.removeEventListener('dragover', onDragOver)
       document.removeEventListener('drop', onDrop)
     }
-  }, [importTextFile, showToast])
+  }, [importTextFile, showToast, t])
 
   const handleShortcutAction = useCallback(
     (id) => {
@@ -543,7 +554,9 @@ export default function Layout({ children }) {
         if (key === 'l') {
           e.preventDefault()
           state.toggleFixedToolbar()
-          showToast(state.showFixedToolbar ? 'Formatting toolbar off' : 'Formatting toolbar on')
+          showToast(
+            state.showFixedToolbar ? t('layout.formattingOff') : t('layout.formattingOn')
+          )
           return
         }
         if (key === 'y') {
@@ -612,6 +625,7 @@ export default function Layout({ children }) {
     toggleShortcuts,
     toggleShareMenu,
     toggleTheme,
+    t,
   ])
 
   // Layout-owned layers join the shared Escape stack in the order they open.
@@ -654,7 +668,7 @@ export default function Layout({ children }) {
       }
       if (isFocusMode) {
         setIsFocusMode(false)
-        showToast('Focus mode off')
+        showToast(t('layout.focusOff'))
       }
     })
   }, [
@@ -666,6 +680,7 @@ export default function Layout({ children }) {
     showShortcuts,
     isFocusMode,
     showToast,
+    t,
   ])
 
   // Recede the header chrome while typing on wide screens; it stays visible
@@ -759,8 +774,8 @@ export default function Layout({ children }) {
         <button
           type="button"
           data-testid="sidebar-toggle"
-          aria-label={isSidebarOpen ? 'Close sidebar' : 'Open sidebar'}
-          title={`${isSidebarOpen ? 'Close sidebar' : 'Open sidebar'} (${shortcutLabel({
+          aria-label={isSidebarOpen ? t('sidebar.closeSidebar') : t('sidebar.openSidebar')}
+          title={`${isSidebarOpen ? t('sidebar.closeSidebar') : t('sidebar.openSidebar')} (${shortcutLabel({
             mac: ['⌘', 'S'],
             pc: ['Ctrl', 'S'],
           })})`}
@@ -813,7 +828,7 @@ export default function Layout({ children }) {
                 onClick={exitPreview}
                 className="flex h-7 items-center gap-2 rounded-md px-2 text-[13px] font-medium text-zinc-900 hover:bg-zinc-200/60 dark:text-zinc-50 dark:hover:bg-zinc-800"
               >
-                Exit preview
+                {t('layout.exitPreview')}
                 <span className="hidden text-xs font-normal text-zinc-400 sm:inline">
                   {shortcutLabel({ mac: ['⌘', 'P'], pc: ['Ctrl', 'P'] })}
                 </span>
@@ -824,7 +839,7 @@ export default function Layout({ children }) {
                   <div className="relative hidden min-w-0 md:block">
                     <button
                       type="button"
-                      aria-label="Page actions"
+                      aria-label={t('layout.pageActions')}
                       aria-haspopup="menu"
                       aria-expanded={showPageMenu}
                       onMouseDown={(e) => e.preventDefault()}
@@ -840,7 +855,7 @@ export default function Layout({ children }) {
                       <>
                         <button
                           type="button"
-                          aria-label="Close page menu"
+                          aria-label={t('layout.closePageMenu')}
                           className="fixed inset-0 z-40 cursor-default"
                           onClick={() => setShowPageMenu(false)}
                         />
@@ -875,7 +890,7 @@ export default function Layout({ children }) {
               <div className="relative flex items-center gap-0.5">
                 <button
                   type="button"
-                  aria-label="Share"
+                  aria-label={t('layout.share')}
                   aria-haspopup="menu"
                   aria-expanded={showShareMenu}
                   title={`${tip('Share', '⌘⇧S', 'Ctrl+Shift+S')}`}
@@ -896,11 +911,11 @@ export default function Layout({ children }) {
                   }}
                 >
                   <Share size={16} strokeWidth={1.9} />
-                  <span>Share</span>
+                  <span>{t('layout.share')}</span>
                 </button>
                 <button
                   type="button"
-                  aria-label="Settings"
+                  aria-label={t('layout.settings')}
                   aria-haspopup="menu"
                   aria-expanded={showMoreMenu}
                   title={tip('Settings', '⌘⇧,', 'Ctrl+Shift+,')}
@@ -923,13 +938,13 @@ export default function Layout({ children }) {
                   <>
                     <button
                       type="button"
-                      aria-label="Close share menu"
+                      aria-label={t('layout.closeShareMenu')}
                       className="fixed inset-0 z-40 cursor-default"
                       onClick={() => setShowShareMenu(false)}
                     />
-                    <div role="menu" aria-label="Share" className={popoverMenu}>
+                    <div role="menu" aria-label={t('layout.share')} className={popoverMenu}>
                       <button type="button" role="menuitem" className={popoverRow} onClick={handleCopy}>
-                        Copy as Markdown
+                        {t('layout.copyMarkdown')}
                       </button>
                       <div className="my-1 h-px bg-zinc-100 dark:bg-zinc-800" aria-hidden />
                       <button
@@ -938,7 +953,7 @@ export default function Layout({ children }) {
                         className={popoverRow}
                         onClick={() => activePage && handleExportFormat('md', activePage)}
                       >
-                        Download Markdown
+                        {t('layout.downloadMarkdown')}
                       </button>
                       <button
                         type="button"
@@ -946,7 +961,7 @@ export default function Layout({ children }) {
                         className={popoverRow}
                         onClick={() => activePage && handleExportFormat('txt', activePage)}
                       >
-                        Download Plain text
+                        {t('layout.downloadPlainText')}
                       </button>
                       <button
                         type="button"
@@ -954,7 +969,7 @@ export default function Layout({ children }) {
                         className={popoverRow}
                         onClick={() => activePage && handleExportFormat('html', activePage)}
                       >
-                        Download HTML
+                        {t('layout.downloadHtml')}
                       </button>
                       {activePage && (
                         <ShareLinkControls
@@ -974,7 +989,7 @@ export default function Layout({ children }) {
                   <>
                     <button
                       type="button"
-                      aria-label="Close settings"
+                      aria-label={t('layout.closeSettings')}
                       className="fixed inset-0 z-40 cursor-default"
                       onClick={() => setShowMoreMenu(false)}
                     />
@@ -1040,10 +1055,10 @@ export default function Layout({ children }) {
         <button
           type="button"
           onClick={toggleFocusMode}
-          aria-label="Exit focus mode"
+          aria-label={t('layout.focusExit')}
           className="fixed right-3 top-3 z-[55] flex h-8 items-center rounded-lg border border-zinc-200 bg-white/90 px-2.5 text-xs font-medium text-zinc-600 shadow-sm backdrop-blur-sm transition-colors hover:text-zinc-900 md:hidden dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:text-zinc-50"
         >
-          Exit focus
+          {t('layout.focusExit')}
         </button>
       )}
 
@@ -1066,21 +1081,25 @@ export default function Layout({ children }) {
 
       {confirmDelete && (
         <ConfirmDialog
-          title={confirmDelete.type === 'all' ? 'Delete all pages' : 'Delete page'}
+          title={
+            confirmDelete.type === 'all'
+              ? t('layout.deleteAllTitle')
+              : t('layout.deletePageTitle')
+          }
           message={
             confirmDelete.type === 'all'
-              ? "Are you sure you want to delete all pages? This can't be undone."
-              : `Are you sure you want to delete "${confirmDelete.title}"? This can't be undone.`
+              ? t('layout.deleteAllMessage')
+              : t('layout.deletePageMessage', { title: confirmDelete.title })
           }
-          confirmLabel="Delete"
+          confirmLabel={t('layout.confirmDelete')}
           onCancel={() => setConfirmDelete(null)}
           onConfirm={() => {
             if (confirmDelete.type === 'all') {
               deleteAllPages()
-              showToast('All pages deleted')
+              showToast(t('layout.allPagesDeleted'))
             } else {
               deletePage(confirmDelete.pageId)
-              showToast('Page deleted')
+              showToast(t('layout.pageDeleted'))
             }
             setConfirmDelete(null)
           }}
@@ -1089,11 +1108,15 @@ export default function Layout({ children }) {
 
       {renameTarget && (
         <PromptDialog
-          title="Rename page"
-          label="Page title"
-          initialValue={renameTarget.title === 'Untitled' ? '' : renameTarget.title}
-          placeholder="Page title"
-          confirmLabel="Save"
+          title={t('layout.renameTitle')}
+          label={t('layout.renameLabel')}
+          initialValue={
+            renameTarget.title === t('common.untitled') || renameTarget.title === 'Untitled'
+              ? ''
+              : renameTarget.title
+          }
+          placeholder={t('layout.renamePlaceholder')}
+          confirmLabel={t('common.save')}
           onCancel={() => setRenameTarget(null)}
           onConfirm={(value) => {
             renamePage(renameTarget.pageId, value)
@@ -1112,7 +1135,9 @@ export default function Layout({ children }) {
       )}
 
       <span className="sr-only" aria-live="polite">
-        {wordCount > 0 ? `${wordCount} words` : ''}
+        {wordCount > 0
+          ? t(wordCount === 1 ? 'counter.wordsOne' : 'counter.wordsMany', { count: wordCount })
+          : ''}
       </span>
     </div>
   )

@@ -3,9 +3,11 @@ import { X } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { compressImageFileToDataUrl } from '../lib/imageCompress'
 import { resolveAccountProfile } from '../lib/accountProfile'
+import { useT } from '../lib/i18n'
 import { useModalFocus } from '../lib/useModalFocus'
 
 export default function ProfileModal({ onClose }) {
+  const t = useT()
   const profileName = useStore((s) => s.profileName)
   const profileAvatar = useStore((s) => s.profileAvatar)
   const setProfile = useStore((s) => s.setProfile)
@@ -20,7 +22,7 @@ export default function ProfileModal({ onClose }) {
   const fileRef = useRef(null)
   const dialogRef = useModalFocus(onClose)
 
-  const fallbackName = signedIn ? accountUser.login || 'Account' : 'Local'
+  const fallbackName = signedIn ? accountUser.login || 'Account' : t('profile.localPlaceholder')
   const display = name.trim() || fallbackName
 
   const handleFile = async (e) => {
@@ -50,11 +52,11 @@ export default function ProfileModal({ onClose }) {
       className="fixed inset-0 z-[115] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Profile"
+      aria-label={t('profile.title')}
     >
       <button
         type="button"
-        aria-label="Close profile"
+        aria-label={t('common.close')}
         className="absolute inset-0 bg-zinc-950/40 backdrop-blur-[1px] dark:bg-black/60"
         onClick={onClose}
       />
@@ -65,11 +67,13 @@ export default function ProfileModal({ onClose }) {
         className="relative flex max-h-[calc(100dvh-2rem)] w-full max-w-[460px] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
       >
         <div className="flex shrink-0 items-center justify-between border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
-          <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-50">Profile</h2>
+          <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-50">
+            {t('profile.title')}
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close profile"
+            aria-label={t('common.close')}
             className="-mr-1 rounded-md p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 sm:mr-0 sm:p-1 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
           >
             <X size={17} />
@@ -78,7 +82,9 @@ export default function ProfileModal({ onClose }) {
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-5">
           <div className="flex items-center justify-between gap-4">
-            <span className="text-sm font-medium text-zinc-700 dark:text-zinc-100">Avatar</span>
+            <span className="text-sm font-medium text-zinc-700 dark:text-zinc-100">
+              {t('profile.avatar')}
+            </span>
             <input
               ref={fileRef}
               type="file"
@@ -90,7 +96,7 @@ export default function ProfileModal({ onClose }) {
               type="button"
               onClick={() => fileRef.current?.click()}
               disabled={busy}
-              aria-label="Change avatar"
+              aria-label={t('profile.changeAvatar')}
               className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-zinc-200 bg-zinc-100 text-sm font-medium text-zinc-500 transition hover:opacity-90 sm:h-9 sm:w-9 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
             >
               {avatar ? (
@@ -102,12 +108,18 @@ export default function ProfileModal({ onClose }) {
           </div>
 
           <label className="flex items-center justify-between gap-3">
-            <span className="shrink-0 text-sm font-medium text-zinc-700 dark:text-zinc-100">Name</span>
+            <span className="shrink-0 text-sm font-medium text-zinc-700 dark:text-zinc-100">
+              {t('profile.name')}
+            </span>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={signedIn ? accountUser.name?.trim() || accountUser.login || 'Account' : 'Local'}
+              placeholder={
+                signedIn
+                  ? accountUser.name?.trim() || accountUser.login || t('profile.accountPlaceholder')
+                  : t('profile.localPlaceholder')
+              }
               maxLength={50}
               className="h-10 min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-3 text-base text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-400 sm:h-9 sm:w-[250px] sm:flex-none sm:text-sm dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-100 dark:focus:border-zinc-500"
             />
@@ -120,13 +132,13 @@ export default function ProfileModal({ onClose }) {
             onClick={onClose}
             className="rounded-lg bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200 sm:py-2 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="submit"
             className="rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 sm:py-2 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200"
           >
-            Save
+            {t('common.save')}
           </button>
         </div>
       </form>

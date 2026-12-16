@@ -8,6 +8,7 @@ import {
   TYPEFACE_OPTIONS,
   optionLabel,
 } from '../lib/editorPreferences'
+import { LANGUAGES, useT } from '../lib/i18n'
 
 const rowClass =
   'flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800/60'
@@ -51,6 +52,7 @@ function CheckRow({ label, checked, onToggle }) {
 }
 
 export default function MoreMenu({ onClose, onOpenShortcuts }) {
+  const t = useT()
   const editorMode = useStore((s) => s.editorMode)
   const toggleEditorMode = useStore((s) => s.toggleEditorMode)
   const theme = useStore((s) => s.theme)
@@ -65,40 +67,56 @@ export default function MoreMenu({ onClose, onOpenShortcuts }) {
   const toggleCounter = useStore((s) => s.toggleCounter)
   const showFixedToolbar = useStore((s) => s.showFixedToolbar)
   const toggleFixedToolbar = useStore((s) => s.toggleFixedToolbar)
+  const language = useStore((s) => s.language)
+  const setLanguage = useStore((s) => s.setLanguage)
   const [submenu, setSubmenu] = useState(null)
 
   const markdownMode = editorMode === 'markdown'
   const shownTypeface = markdownMode ? 'mono' : typeface
+  const localizeOptions = (options) =>
+    options.map((option) => ({ ...option, label: t(`option.${option.id}`) }))
+  const themeOptions = localizeOptions(THEME_OPTIONS)
+  const typefaceOptions = localizeOptions(TYPEFACE_OPTIONS)
+  const textSizeOptions = localizeOptions(TEXT_SIZE_OPTIONS)
 
   const submenus = {
     theme: {
-      label: 'Theme',
-      value: optionLabel(THEME_OPTIONS, theme),
-      options: THEME_OPTIONS,
+      label: t('settings.theme'),
+      value: optionLabel(themeOptions, theme),
+      options: themeOptions,
       current: theme,
       onSelect: setTheme,
     },
     typeface: {
-      label: 'Typeface',
-      value: optionLabel(TYPEFACE_OPTIONS, shownTypeface),
-      options: markdownMode ? TYPEFACE_OPTIONS.filter((o) => o.id === 'mono') : TYPEFACE_OPTIONS,
+      label: t('settings.typeface'),
+      value: optionLabel(typefaceOptions, shownTypeface),
+      options: markdownMode
+        ? typefaceOptions.filter((o) => o.id === 'mono')
+        : typefaceOptions,
       current: shownTypeface,
       onSelect: setTypeface,
       disabled: markdownMode,
     },
     textSize: {
-      label: 'Text size',
-      value: optionLabel(TEXT_SIZE_OPTIONS, textSize),
-      options: TEXT_SIZE_OPTIONS,
+      label: t('settings.textSize'),
+      value: optionLabel(textSizeOptions, textSize),
+      options: textSizeOptions,
       current: textSize,
       onSelect: setTextSize,
+    },
+    language: {
+      label: t('settings.language'),
+      value: LANGUAGES.find((o) => o.id === language)?.label || LANGUAGES[0].label,
+      options: LANGUAGES,
+      current: language,
+      onSelect: setLanguage,
     },
   }
 
   return (
     <div
       role="menu"
-      aria-label="Settings"
+      aria-label={t('settings.title')}
       className="absolute right-0 top-full z-50 mt-2 max-h-[calc(100dvh-4rem)] w-[230px] overflow-y-auto overscroll-contain rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
     >
       <button
@@ -108,7 +126,7 @@ export default function MoreMenu({ onClose, onOpenShortcuts }) {
         onClick={toggleEditorMode}
         className={rowClass}
       >
-        <span className="flex-1 text-left">Markdown mode</span>
+        <span className="flex-1 text-left">{t('settings.markdownMode')}</span>
         <Switch checked={markdownMode} />
       </button>
 
@@ -167,13 +185,21 @@ export default function MoreMenu({ onClose, onOpenShortcuts }) {
 
       <Separator />
 
-      <CheckRow label="Word counter" checked={showCounter} onToggle={toggleCounter} />
       <CheckRow
-        label="Formatting toolbar"
+        label={t('settings.wordCounter')}
+        checked={showCounter}
+        onToggle={toggleCounter}
+      />
+      <CheckRow
+        label={t('settings.formattingToolbar')}
         checked={showFixedToolbar}
         onToggle={toggleFixedToolbar}
       />
-      <CheckRow label="Spellcheck" checked={spellcheck} onToggle={toggleSpellcheck} />
+      <CheckRow
+        label={t('settings.spellcheck')}
+        checked={spellcheck}
+        onToggle={toggleSpellcheck}
+      />
 
       <Separator />
 
@@ -186,7 +212,7 @@ export default function MoreMenu({ onClose, onOpenShortcuts }) {
         }}
         className={rowClass}
       >
-        <span className="flex-1 text-left">Shortcuts</span>
+        <span className="flex-1 text-left">{t('settings.shortcuts')}</span>
       </button>
     </div>
   )

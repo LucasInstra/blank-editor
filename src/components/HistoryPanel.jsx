@@ -6,6 +6,7 @@ import {
   formatSnapshotClock,
   formatWordChange,
 } from '../lib/pageHistory'
+import { useT } from '../lib/i18n'
 
 export default function HistoryPanel({
   page,
@@ -15,11 +16,12 @@ export default function HistoryPanel({
   onSelectSnapshot,
   onSaveVersion,
 }) {
+  const t = useT()
   const groups = buildHistoryGroups(snapshots)
 
   return (
     <RightPanel
-      title="Version history"
+      title={t('history.title')}
       onClose={onClose}
       width={340}
       footer={
@@ -29,13 +31,11 @@ export default function HistoryPanel({
             onClick={onSaveVersion}
             disabled={Boolean(activePreviewId)}
             title={
-              activePreviewId
-                ? 'Exit the snapshot preview to save the current version'
-                : undefined
+              activePreviewId ? t('history.saveHint') : undefined
             }
             className="w-full rounded-md border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:disabled:hover:bg-transparent"
           >
-            Save current version
+            {t('history.saveCurrent')}
           </button>
         </div>
       }
@@ -51,7 +51,7 @@ export default function HistoryPanel({
               : 'text-zinc-600 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800/60'
           )}
         >
-          <span>Current version</span>
+          <span>{t('history.current')}</span>
           {page?.updatedAt && (
             <span className="text-[11px] text-zinc-400">
               {formatRelativeUpdated(page.updatedAt)}
@@ -61,7 +61,7 @@ export default function HistoryPanel({
 
         {groups.length === 0 && (
           <p className="px-3 py-6 text-center text-sm text-zinc-400 dark:text-zinc-500">
-            Earlier versions appear here as you write.
+            {t('history.empty')}
           </p>
         )}
 
@@ -92,7 +92,7 @@ export default function HistoryPanel({
                       </span>
                     </span>
                     <span className="mt-0.5 flex w-full items-center justify-between gap-2 text-[11px] text-zinc-400">
-                      <span>{row.source === 'manual' ? 'Manual' : 'Auto'}</span>
+                      <span>{row.source === 'manual' ? t('history.manual') : t('history.auto')}</span>
                       <span className="tabular-nums">{formatWordChange(row.wordChange)}</span>
                     </span>
                   </button>

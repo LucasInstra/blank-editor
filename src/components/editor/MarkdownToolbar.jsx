@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import clsx from 'clsx'
 import { tip } from './toolbarTips'
+import { useT } from '../../lib/i18n'
 
 function ToolButton({ onClick, active, title, children, testId }) {
   return (
@@ -44,19 +45,20 @@ function Divider() {
 }
 
 export default function MarkdownToolbar({ state, onCommand }) {
+  const t = useT()
   return (
     <div
       data-export-hide="true"
       data-testid="formatting-toolbar"
       role="toolbar"
-      aria-label="Formatting"
+      aria-label={t('editor.fixedToolbar.formatting')}
       style={{ left: 'calc(50% + var(--editor-shift, 0px))' }}
       className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-nowrap items-center gap-0.5 overflow-x-auto overscroll-x-contain rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-black shadow-[0_4px_20px_rgba(0,0,0,0.08)] md:bottom-4 md:gap-1 md:px-3 md:py-2 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:shadow-[0_4px_20px_rgba(0,0,0,0.35)]"
     >
       <Group>
         <ToolButton
           testId="format-bold"
-          title={tip('Bold', '⌘B', 'Ctrl+B')}
+          title={tip(t('editor.fixedToolbar.bold'), '⌘B', 'Ctrl+B')}
           active={state?.bold}
           onClick={() => onCommand('bold')}
         >
@@ -64,7 +66,7 @@ export default function MarkdownToolbar({ state, onCommand }) {
         </ToolButton>
         <ToolButton
           testId="format-italic"
-          title={tip('Italic', '⌘I', 'Ctrl+I')}
+          title={tip(t('editor.fixedToolbar.italic'), '⌘I', 'Ctrl+I')}
           active={state?.italic}
           onClick={() => onCommand('italic')}
         >
@@ -72,7 +74,7 @@ export default function MarkdownToolbar({ state, onCommand }) {
         </ToolButton>
         <ToolButton
           testId="format-underline"
-          title={tip('Underline', '⌘U', 'Ctrl+U')}
+          title={tip(t('editor.fixedToolbar.underline'), '⌘U', 'Ctrl+U')}
           active={state?.underline}
           onClick={() => onCommand('underline')}
         >
@@ -80,7 +82,7 @@ export default function MarkdownToolbar({ state, onCommand }) {
         </ToolButton>
         <ToolButton
           testId="format-strike"
-          title={tip('Strikethrough', '⌘⇧X', 'Ctrl+Shift+X')}
+          title={tip(t('editor.fixedToolbar.strike'), '⌘⇧X', 'Ctrl+Shift+X')}
           active={state?.strike}
           onClick={() => onCommand('strike')}
         >
@@ -88,7 +90,7 @@ export default function MarkdownToolbar({ state, onCommand }) {
         </ToolButton>
         <ToolButton
           testId="format-code"
-          title={tip('Code', '⌘E', 'Ctrl+E')}
+          title={tip(t('editor.fixedToolbar.code'), '⌘E', 'Ctrl+E')}
           active={state?.code}
           onClick={() => onCommand('code')}
         >
@@ -96,7 +98,7 @@ export default function MarkdownToolbar({ state, onCommand }) {
         </ToolButton>
         <ToolButton
           testId="format-link"
-          title={tip('Link', '⌘⇧U', 'Ctrl+Shift+U')}
+          title={tip(t('editor.fixedToolbar.link'), '⌘⇧U', 'Ctrl+Shift+U')}
           active={state?.link}
           onClick={() => onCommand('link')}
         >
@@ -109,7 +111,7 @@ export default function MarkdownToolbar({ state, onCommand }) {
       <Group>
         <ToolButton
           testId="format-heading"
-          title={tip('Heading 1', '⌘⌥1', 'Ctrl+Alt+1')}
+          title={tip(t('editor.fixedToolbar.h1'), '⌘⌥1', 'Ctrl+Alt+1')}
           active={state?.h1}
           onClick={() => onCommand('h1')}
         >
@@ -117,7 +119,7 @@ export default function MarkdownToolbar({ state, onCommand }) {
         </ToolButton>
         <ToolButton
           testId="format-heading-2"
-          title={tip('Heading 2', '⌘⌥2', 'Ctrl+Alt+2')}
+          title={tip(t('editor.fixedToolbar.h2'), '⌘⌥2', 'Ctrl+Alt+2')}
           active={state?.h2}
           onClick={() => onCommand('h2')}
         >
@@ -125,7 +127,7 @@ export default function MarkdownToolbar({ state, onCommand }) {
         </ToolButton>
         <ToolButton
           testId="format-heading-3"
-          title={tip('Heading 3', '⌘⌥3', 'Ctrl+Alt+3')}
+          title={tip(t('editor.fixedToolbar.h3'), '⌘⌥3', 'Ctrl+Alt+3')}
           active={state?.h3}
           onClick={() => onCommand('h3')}
         >
@@ -138,7 +140,7 @@ export default function MarkdownToolbar({ state, onCommand }) {
       <Group>
         <ToolButton
           testId="format-ordered-list"
-          title={tip('Numbered list', '⌘⇧7', 'Ctrl+Shift+7')}
+          title={tip(t('editor.fixedToolbar.ordered'), '⌘⇧7', 'Ctrl+Shift+7')}
           active={state?.orderedList}
           onClick={() => onCommand('orderedList')}
         >
@@ -146,7 +148,7 @@ export default function MarkdownToolbar({ state, onCommand }) {
         </ToolButton>
         <ToolButton
           testId="format-bullet-list"
-          title={tip('Bulleted list', '⌘⇧8', 'Ctrl+Shift+8')}
+          title={tip(t('editor.fixedToolbar.bullet'), '⌘⇧8', 'Ctrl+Shift+8')}
           active={state?.bulletList}
           onClick={() => onCommand('bulletList')}
         >
@@ -154,7 +156,7 @@ export default function MarkdownToolbar({ state, onCommand }) {
         </ToolButton>
         <ToolButton
           testId="format-blockquote"
-          title={tip('Quote', '⌘⇧9', 'Ctrl+Shift+9')}
+          title={tip(t('editor.fixedToolbar.quote'), '⌘⇧9', 'Ctrl+Shift+9')}
           active={state?.blockquote}
           onClick={() => onCommand('blockquote')}
         >

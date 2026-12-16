@@ -4,6 +4,7 @@ import clsx from 'clsx'
 import { useStore } from '../store/useStore'
 import { formatStatLabel, getTextStats } from '../lib/wordStats'
 import { registerEscape } from '../lib/escapeStack'
+import { useT } from '../lib/i18n'
 
 const STAT_TO_GOAL = { wordCount: 'word', characterCount: 'character' }
 const GOAL_TO_STAT = { word: 'wordCount', character: 'characterCount' }
@@ -13,6 +14,7 @@ function hasPageGoal(page) {
 }
 
 export default function Counter({ page, sidebarOpen, onToast }) {
+  const t = useT()
   const showCounter = useStore((s) => s.showCounter)
   const stats = useMemo(() => getTextStats(page?.content || ''), [page?.content])
 
@@ -53,9 +55,14 @@ export default function Counter({ page, sidebarOpen, onToast }) {
           aria-valuenow={Math.min(goalCurrent, page.goalValue)}
           aria-valuemin={0}
           aria-valuemax={page.goalValue}
-          aria-label={`${Math.min(goalCurrent, page.goalValue)} of ${page.goalValue} ${
-            page.goalType === 'character' ? 'characters' : 'words'
-          }`}
+          aria-label={t('counter.progressLabel', {
+            current: Math.min(goalCurrent, page.goalValue),
+            goal: page.goalValue,
+            unit:
+              page.goalType === 'character'
+                ? t('counter.characters')
+                : t('counter.words'),
+          })}
           className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] h-1 bg-zinc-200 transition-opacity duration-300 dark:bg-zinc-800"
         >
           <div
@@ -73,6 +80,7 @@ export default function Counter({ page, sidebarOpen, onToast }) {
 }
 
 function CounterPill({ page, stats, onToast }) {
+  const t = useT()
   const showFixedToolbar = useStore((s) => s.showFixedToolbar)
   const counterMode = useStore((s) => s.counterMode)
   const setCounterMode = useStore((s) => s.setCounterMode)
@@ -87,13 +95,25 @@ function CounterPill({ page, stats, onToast }) {
   const [draftUnit, setDraftUnit] = useState('wordCount')
   const inputRef = useRef(null)
 
+  const formatStatLabelLocalized = (key, count) => {
+    if (key === 'wordCount') {
+      return t(count === 1 ? 'counter.wordsOne' : 'counter.wordsMany', { count })
+    }
+    if (key === 'characterCount') {
+      return t(count === 1 ? 'counter.charactersOne' : 'counter.charactersMany', { count })
+    }
+    if (key === 'readingTime') {
+      return t(count === 1 ? 'counter.readingTimeOne' : 'counter.readingTimeMany', { count })
+    }
+    return formatStatLabel(key, count)
+  }
   const statKey = counterMode === 'characters' ? 'characterCount' : 'wordCount'
   const total = stats[statKey]
   const selected = counterMode === 'characters' ? selectedCharacterCount : selectedWordCount
   const label =
     selected > 0 && selected !== total
-      ? `${selected} / ${formatStatLabel(statKey, total)}`
-      : formatStatLabel(statKey, total)
+      ? `${selected} / ${formatStatLabelLocalized(statKey, total)}`
+      : formatStatLabelLocalized(statKey, total)
 
   const hasGoal = hasPageGoal(page)
 
@@ -128,12 +148,12 @@ function CounterPill({ page, stats, onToast }) {
     if (!Number.isFinite(value) || value <= 0) {
       if (hasGoal) {
         clearPageGoal(page.id)
-        onToast?.('Goal cleared')
+        onToast?.(t('counter.goalCleared'))
       }
     } else {
       setPageGoal(page.id, goalUnit, value)
       setCounterMode(unit === 'characterCount' ? 'characters' : 'words')
-      onToast?.(`Goal set to ${formatStatLabel(unit, value)}`)
+      onToast?.(t('counter.goalSet', { value: formatStatLabelLocalized(unit, value) }))
     }
     setEditing(false)
     setOpen(false)
@@ -157,7 +177,7 @@ function CounterPill({ page, stats, onToast }) {
         <>
           <button
             type="button"
-            aria-label="Close counter menu"
+            aria-label={t('counter.closeMenu')}
             className="fixed inset-0 z-40 cursor-default"
             onClick={() => {
               setOpen(false)
@@ -166,16 +186,16 @@ function CounterPill({ page, stats, onToast }) {
           />
           <div
             role="menu"
-            aria-label="Word counter"
+            aria-label={t('counter.menu')}
             className="absolute bottom-full right-0 z-50 mb-2 w-60 rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
           >
             <div className="px-3 py-1.5 text-xs text-zinc-400 dark:text-zinc-500">
-              {formatStatLabel('readingTime', stats.readingTime)}
+              {formatStatLabelLocalized('readingTime', stats.readingTime)}
             </div>
             <div className="my-1 h-px bg-zinc-100 dark:bg-zinc-800" aria-hidden />
             {[
-              { key: 'wordCount', label: 'Words' },
-              { key: 'characterCount', label: 'Characters' },
+              { key: 'wordCount', label: t('counter.words') },
+              { key: 'characterCount', label: t('counter.characters') },
             ].map((item) => {
               const active = (editing ? draftUnit : statKey) === item.key
               return (
@@ -207,15 +227,15 @@ function CounterPill({ page, stats, onToast }) {
                   inputMode="numeric"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
-                  placeholder="Set a goal"
-                  aria-label="Goal"
+                  placeholder={t('counter.setGoal')}
+                  aria-label={t('counter.goal')}
                   className="min-w-0 flex-1 rounded-md border border-zinc-200 bg-white px-2 py-1 text-base text-zinc-900 outline-none focus:border-zinc-400 md:text-sm dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
                 />
                 <button
                   type="submit"
                   className="shrink-0 rounded-md bg-zinc-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
                 >
-                  Save
+                  {t('common.save')}
                 </button>
               </form>
             ) : (
@@ -225,11 +245,11 @@ function CounterPill({ page, stats, onToast }) {
                 onClick={openGoalEditor}
                 className="flex w-full items-center justify-between rounded-md px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
               >
-                <span>Goal</span>
+                <span>{t('counter.goal')}</span>
                 <span className="text-zinc-400 dark:text-zinc-500">
                   {hasGoal
-                    ? formatStatLabel(GOAL_TO_STAT[page.goalType], page.goalValue)
-                    : 'Set'}
+                    ? formatStatLabelLocalized(GOAL_TO_STAT[page.goalType], page.goalValue)
+                    : t('counter.set')}
                 </span>
               </button>
             )}
