@@ -1,5 +1,15 @@
 import { stripMarkdownForCount } from './markdown.js'
 
+/** Lowercase and drop diacritics so "acao" finds "Ação"; length-preserving for snippet offsets. */
+function fold(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^\p{ASCII}]/gu, (ch) => {
+      const base = ch.normalize('NFD').replace(/\p{M}/gu, '')
+      return base.length === ch.length ? base : ch
+    })
+}
+
 function sortedByUpdated(pages) {
   return [...(pages || [])].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
 }
@@ -14,11 +24,11 @@ function pageLabel(page) {
 
 export function searchPages(pages, query) {
   const list = sortedByUpdated(pages)
-  const q = (query || '').trim().toLowerCase()
+  const q = fold((query || '').normalize('NFC').trim())
   if (!q) return list
   const terms = q.split(/\s+/).filter(Boolean)
   return list.filter((page) => {
-    const haystack = `${page.title || ''}\n${page.content || ''}`.toLowerCase()
+    const haystack = fold(`${page.title || ''}\n${page.content || ''}`)
     return terms.every((term) => haystack.includes(term))
   })
 }
@@ -32,7 +42,7 @@ export function pagePreview(page, maxLen = 90) {
 
 function buildSnippet(plain, terms) {
   if (!plain) return null
-  const lower = plain.toLowerCase()
+  const lower = fold(plain)
   let firstIndex = -1
   for (const term of terms) {
     const idx = lower.indexOf(term)
@@ -55,7 +65,7 @@ function buildSnippet(plain, terms) {
   }
   const text = `${start > 0 ? '…' : ''}${plain.slice(start, end)}${end < plain.length ? '…' : ''}`
   const offset = start > 0 ? 1 : 0
-  const lowered = text.toLowerCase()
+  const lowered = fold(text)
   const matchRanges = []
   for (const term of terms) {
     if (!term) continue
@@ -91,7 +101,7 @@ export function pageSearchGroups(
   { currentPageId = null, recentLimit = 6 } = {}
 ) {
   const list = sortedByUpdated(pages)
-  const q = (query || '').trim().toLowerCase()
+  const q = fold((query || '').normalize('NFC').trim())
   if (!q) {
     const recent = list
       .filter((page) => page.id !== currentPageId)
@@ -108,7 +118,7 @@ export function pageSearchGroups(
   const thisPage = []
   const otherPages = []
   for (const page of list) {
-    const haystack = `${page.title || ''}\n${page.content || ''}`.toLowerCase()
+    const haystack = fold(`${page.title || ''}\n${page.content || ''}`)
     if (!terms.every((term) => haystack.includes(term))) continue
     const row = {
       pageId: page.id,

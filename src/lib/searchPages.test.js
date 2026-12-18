@@ -69,3 +69,14 @@ describe('pagePreview', () => {
     expect(pagePreview(null)).toBe('Empty page')
   })
 })
+
+describe('accent-insensitive search', () => {
+  const pt = [{ id: 'a', title: 'Ação', content: 'Coração e café', updatedAt: 1 }]
+  it('matches without diacritics and with decomposed input', () => {
+    expect(searchPages(pt, 'acao')).toHaveLength(1)
+    expect(searchPages(pt, 'CAFE')).toHaveLength(1)
+    expect(searchPages(pt, 'cora\u{0063}\u{0327}ao'.normalize('NFD'))).toHaveLength(1)
+    const groups = pageSearchGroups(pt, 'coracao', { currentPageId: 'a' })
+    expect(groups[0].rows[0].snippet.matchRanges).toEqual([{ start: 0, end: 7 }])
+  })
+})

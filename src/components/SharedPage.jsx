@@ -3,6 +3,8 @@ import { ArrowLeft } from 'lucide-react'
 import { CloudApiError, getPublicShare } from '../lib/cloudApi'
 import { markdownToSafeHtml, titleFromMarkdown } from '../lib/markdown'
 import { usePlainImageOffsets } from '../lib/useImageOffsets'
+import { useT } from '../lib/i18n'
+import { useStore } from '../store/useStore'
 
 /** Keep wide tables inside a local horizontal scroller instead of widening the page. */
 function wrapTables(html) {
@@ -24,6 +26,8 @@ function useSystemTheme() {
 }
 
 export default function SharedPage({ slug }) {
+  const t = useT()
+  const language = useStore((s) => s.language)
   const [state, setState] = useState({ status: 'loading', share: null })
   const articleRef = usePlainImageOffsets(state.share?.content || '')
   const html = useMemo(
@@ -60,7 +64,7 @@ export default function SharedPage({ slug }) {
   if (state.status === 'loading') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#fbfaf8] text-sm text-zinc-400 dark:bg-zinc-900">
-        Loading…
+        {t('shared.loading')}
       </div>
     )
   }
@@ -69,9 +73,7 @@ export default function SharedPage({ slug }) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#fbfaf8] px-6 text-center dark:bg-zinc-900">
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          {state.status === 'missing'
-            ? 'This note is not available. It may have been unpublished.'
-            : 'Could not load this note. Try again in a moment.'}
+          {state.status === 'missing' ? t('shared.missing') : t('shared.error')}
         </p>
         <a
           href="/"
@@ -87,7 +89,7 @@ export default function SharedPage({ slug }) {
   const title =
     state.share.title?.trim() || titleFromMarkdown(state.share.content || '').trim()
   const updatedLabel = state.share.updatedAt
-    ? new Date(state.share.updatedAt).toLocaleDateString()
+    ? new Date(state.share.updatedAt).toLocaleDateString(language)
     : ''
 
   return (
@@ -119,14 +121,14 @@ export default function SharedPage({ slug }) {
             dangerouslySetInnerHTML={{ __html: html }}
           />
         ) : (
-          <p className="text-zinc-400 dark:text-zinc-500">This note is empty.</p>
+          <p className="text-zinc-400 dark:text-zinc-500">{t('shared.empty')}</p>
         )}
         <footer className="mt-16 border-t border-zinc-200 pt-6 dark:border-zinc-800">
           <a
             href="/"
             className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
           >
-            Start writing in Padly
+            {t('shared.cta')}
           </a>
         </footer>
       </main>

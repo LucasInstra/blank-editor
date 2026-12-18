@@ -297,6 +297,12 @@ const STRINGS = {
     'share.removeFailed': 'Could not remove link',
     'share.opened': 'Opened public link',
 
+    'shared.loading': 'Loading…',
+    'shared.missing': 'This note is not available. It may have been unpublished.',
+    'shared.error': 'Could not load this note. Try again in a moment.',
+    'shared.empty': 'This note is empty.',
+    'shared.cta': 'Start writing in Padly',
+
     'confirm.closeDialog': 'Close dialog',
     'confirm.confirmDelete': 'Delete',
     'confirm.save': 'Save',
@@ -603,6 +609,12 @@ const STRINGS = {
     'share.publishFailed': 'Não foi possível publicar o link',
     'share.removeFailed': 'Não foi possível remover o link',
     'share.opened': 'Link público aberto',
+
+    'shared.loading': 'Carregando…',
+    'shared.missing': 'Esta nota não está disponível. Ela pode ter sido despublicada.',
+    'shared.error': 'Não foi possível carregar esta nota. Tente novamente em instantes.',
+    'shared.empty': 'Esta nota está vazia.',
+    'shared.cta': 'Começar a escrever no Padly',
 
     'confirm.closeDialog': 'Fechar diálogo',
     'confirm.confirmDelete': 'Excluir',

@@ -21,6 +21,18 @@ export default defineConfig({
     // the lazy editor) are loaded on demand; raise the warning bar to the size
     // of the lazy editor chunk so real regressions in the entry bundle stand out.
     chunkSizeWarningLimit: 600,
+    rollupOptions: {
+      output: {
+        // Split stable, rarely-changing eager vendors out of the app entry so a
+        // release only invalidates the small app chunk in browser caches.
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (/node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'react-vendor'
+          if (/node_modules[\\/]zod[\\/]/.test(id)) return 'zod'
+          return undefined
+        },
+      },
+    },
   },
   test: {
     environment: 'jsdom',

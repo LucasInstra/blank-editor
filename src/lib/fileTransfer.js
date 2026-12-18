@@ -1,6 +1,18 @@
 import { markdownToSafeHtml } from './markdown'
 
 export function sanitizeFilename(name) {
+  let safe = baseSanitizeFilename(name)
+  // slice(0, 80) can cut an emoji in half; drop a dangling high surrogate.
+  const last = safe.charCodeAt(safe.length - 1)
+  if (last >= 0xd800 && last <= 0xdbff) safe = safe.slice(0, -1)
+  // Windows silently strips trailing dots/spaces and rejects reserved device names.
+  safe = safe.replace(/[. ]+$/, '').replace(/^\.+/, '_')
+  if (!safe) return 'untitled'
+  if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i.test(safe)) safe = `_${safe}`
+  return safe
+}
+
+function baseSanitizeFilename(name) {
   const base = (name || 'untitled').trim() || 'untitled'
   // eslint-disable-next-line no-control-regex -- strip control characters from filenames
   return base.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 80)
@@ -14,7 +26,8 @@ export function downloadBlob(filename, blob) {
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
-  URL.revokeObjectURL(url)
+  // Revoking synchronously can cancel the download in some browsers.
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
 
 export function downloadText(filename, text, mime = 'text/plain;charset=utf-8') {
@@ -156,12 +169,13 @@ export async function exportAllPagesZip(pages) {
   if (list.length === 0) return 0
   const { default: JSZip } = await import('jszip')
   const zip = new JSZip()
-  const used = new Map()
+  const used = new Set()
   for (const page of list) {
     const original = sanitizeFilename(page?.title || 'untitled')
-    const count = used.get(original) || 0
-    used.set(original, count + 1)
-    const name = count === 0 ? original : `${original}-${count + 1}`
+    // Case-insensitive: Windows/macOS extraction treats "A" and "a" as one file.
+    let name = original
+    for (let n = 2; used.has(name.toLowerCase()); n += 1) name = `${original}-${n}`
+    used.add(name.toLowerCase())
     zip.file(`${name}.md`, page?.content || '')
   }
   const blob = await zip.generateAsync({ type: 'blob' })

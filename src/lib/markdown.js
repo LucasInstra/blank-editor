@@ -123,7 +123,8 @@ export function stripMarkdownForCount(markdown) {
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/\+\+|==/g, ' ')
-    .replace(/[*_~>`|#]/g, ' ')
+    .replace(/(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, ' ')
+    .replace(/[*~>`|#]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
 }

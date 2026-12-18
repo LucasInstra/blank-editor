@@ -137,4 +137,43 @@ describe('cloudSync', () => {
     expect(result.skipped).toBe(true)
     expect(fetchMock).not.toHaveBeenCalled()
   })
+
+  it('retries a failed sync with backoff without waiting for an edit', async () => {
+    let calls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        calls += 1
+        if (calls === 1) throw new TypeError('network down')
+        return jsonResponse({ pages: [], deleted: [] })
+      })
+    )
+    await syncNow()
+    expect(useStore.getState().syncStatus).toBe('offline')
+    await vi.advanceTimersByTimeAsync(60100)
+    expect(calls).toBe(2)
+    expect(useStore.getState().syncStatus).toBe('synced')
+  })
+
+  it('re-syncs for the new account when sign-in changes during an in-flight sync', async () => {
+    let calls = 0
+    let release
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        calls += 1
+        if (calls === 1) await new Promise((r) => { release = r })
+        return jsonResponse({ pages: [], deleted: [] })
+      })
+    )
+    const first = syncNow({ force: true })
+    await vi.advanceTimersByTimeAsync(0)
+    useStore.setState({ accountUser: { id: 'u2', login: 'b', name: 'B', avatarUrl: '' } })
+    const coalesced = syncNow()
+    release()
+    await first
+    await coalesced
+    await vi.advanceTimersByTimeAsync(10)
+    expect(calls).toBe(2)
+  })
 })

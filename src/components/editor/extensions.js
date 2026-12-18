@@ -20,6 +20,11 @@ import {
 } from '@tiptap/core'
 import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
 import { normalizeImageOffset, offsetAttributes } from '../../lib/imageOffset'
+import {
+  markdownImageAlt,
+  markdownImageDestination,
+  markdownImageTitle,
+} from '../../lib/markdownImages'
 import { pasteWithoutFormatting } from './pastePlain'
 import { ImagePasteDrop } from './imagePasteDrop'
 import { ModeSwitchHistory } from './modeSwitchHistory'
@@ -199,7 +204,11 @@ const ResizableImage = Image.extend({
       if (title) attrs.push(`title="${escapeHtmlAttr(title)}"`)
       return `<img ${attrs.join(' ')} />`
     }
-    return title ? `![${alt}](${src} "${title}")` : `![${alt}](${src})`
+    const destination = markdownImageDestination(src)
+    const label = markdownImageAlt(alt)
+    return title
+      ? `![${label}](${destination} ${markdownImageTitle(title)})`
+      : `![${label}](${destination})`
   },
 }).configure({
   allowBase64: true,

@@ -33,3 +33,40 @@ describe('formatStatLabel', () => {
     expect(formatStatLabel('readingTime', 3)).toBe('~3m reading time')
   })
 })
+
+describe('CJK word counting', () => {
+  it('counts each Han/kana character as a word and keeps spaced words', () => {
+    expect(getTextStats('日本語').wordCount).toBe(3)
+    expect(getPlainTextStats('hello 世界 world').wordCount).toBe(4)
+    expect(getTextStats('ação café').wordCount).toBe(2)
+  })
+})
+
+describe('snake_case and underscore emphasis', () => {
+  it('keeps intraword underscores as a single word', () => {
+    expect(getTextStats('snake_case')).toEqual({
+      wordCount: 1,
+      characterCount: 10,
+      readingTime: 1,
+    })
+    expect(getTextStats('foo_bar_baz ação_teste').wordCount).toBe(2)
+  })
+
+  it('strips markdown emphasis underscores at word boundaries', () => {
+    expect(getTextStats('_italic_')).toEqual({
+      wordCount: 1,
+      characterCount: 6,
+      readingTime: 1,
+    })
+    expect(getTextStats('__bold__')).toEqual({
+      wordCount: 1,
+      characterCount: 4,
+      readingTime: 1,
+    })
+    expect(getTextStats('_snake_case_')).toEqual({
+      wordCount: 1,
+      characterCount: 10,
+      readingTime: 1,
+    })
+  })
+})

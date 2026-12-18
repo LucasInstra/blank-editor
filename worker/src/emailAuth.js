@@ -157,16 +157,28 @@ export async function handleEmailVerify(request, env) {
   }
 
   const expected = await sha256Hex(`${email}:${code}`)
+  // Count the attempt atomically before comparing, so concurrent guesses cannot
+  // all slip past the attempt limit by reading the same stale counter.
+  const bump = await env.DB.prepare(
+    'UPDATE email_login_codes SET attempts = attempts + 1 WHERE email = ? AND attempts < ?'
+  )
+    .bind(email, MAX_CODE_ATTEMPTS)
+    .run()
+  if (!bump?.meta?.changes) {
+    await env.DB.prepare('DELETE FROM email_login_codes WHERE email = ?').bind(email).run()
+    throw new HttpError(429, 'Too many attempts. Request a new code.', 'too_many_attempts')
+  }
   if (expected !== row.code_hash) {
-    await env.DB.prepare(
-      'UPDATE email_login_codes SET attempts = attempts + 1 WHERE email = ?'
-    )
-      .bind(email)
-      .run()
     throw new HttpError(400, 'Incorrect code. Try again.', 'invalid_code')
   }
 
-  await env.DB.prepare('DELETE FROM email_login_codes WHERE email = ?').bind(email).run()
+  // Single use: only the request that actually deletes the row may sign in.
+  const consumed = await env.DB.prepare(
+    'DELETE FROM email_login_codes WHERE email = ? AND code_hash = ?'
+  )
+    .bind(email, row.code_hash)
+    .run()
+  if (!consumed?.meta?.changes) throw new HttpError(400, 'Invalid or expired code', 'invalid_code')
   const user = await findOrCreateUser(env, {
     provider: 'email',
     providerId: email,

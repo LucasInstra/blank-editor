@@ -73,6 +73,7 @@ function SearchDialogContent({ onClose }) {
   }
 
   const onInputKeyDown = (e) => {
+    if (e.nativeEvent?.isComposing || e.isComposing || e.keyCode === 229) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       if (rows.length) setSelectedIndex((index) => (index + 1) % rows.length)

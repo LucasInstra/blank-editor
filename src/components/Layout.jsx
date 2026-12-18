@@ -513,6 +513,8 @@ export default function Layout({ children }) {
       const code = e.code
 
       if (!mod || e.altKey) return
+      // A blocking dialog owns the keyboard: do not create/delete/toggle things behind it.
+      if (confirmDelete || renameTarget || showAccountModal || showProfileModal) return
 
       const target = e.target instanceof HTMLElement ? e.target : null
       const inEditor = Boolean(
@@ -615,6 +617,10 @@ export default function Layout({ children }) {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [
+    confirmDelete,
+    renameTarget,
+    showAccountModal,
+    showProfileModal,
     isFocusMode,
     openHistory,
     showHistory,

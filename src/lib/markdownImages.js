@@ -1,11 +1,31 @@
 import { normalizeImageOffset } from './imageOffset'
 
-const MARKDOWN_IMAGE_RE = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g
+const MARKDOWN_IMAGE_RE =
+  /!\[((?:\\.|[^\]\\])*)\]\((<[^>\n]*>|[^)\s]+)(?:\s+"(?:\\.|[^"\\])*")?\)/g
 const HTML_IMAGE_RE = /<img\b[^>]*>/gi
 const HTML_ATTR_RE = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>`]+))/g
 
 export function safeImageAlt(alt) {
   return String(alt ?? '').replace(/[[\]]/g, '')
+}
+
+/** Link destination safe inside ![alt](dest): wrap in <> when it has spaces or parens. */
+export function markdownImageDestination(src) {
+  const value = String(src ?? '')
+  if (!/[\s()<>]/.test(value)) return value
+  return `<${value.replace(/</g, '%3C').replace(/>/g, '%3E').replace(/\s/g, (ch) => encodeURIComponent(ch))}>`
+}
+
+/** Alt text with brackets escaped so unbalanced [ or ] cannot end the image early. */
+export function markdownImageAlt(alt) {
+  return String(alt ?? '')
+    .replace(/\s*\n\s*/g, ' ')
+    .replace(/([[\]])/g, '\\$1')
+}
+
+/** Title in double quotes with inner quotes and backslashes escaped. */
+export function markdownImageTitle(title) {
+  return `"${String(title ?? '').replace(/\s*\n\s*/g, ' ').replace(/"/g, '\\"')}"`
 }
 
 function escapeHtmlAttr(value) {
@@ -70,7 +90,7 @@ export function markdownImageMarkup(src, alt = '', { width, height, align, offse
     }
     return `<img ${attrs.join(' ')} />`
   }
-  return `![${safeImageAlt(alt)}](${src})`
+  return `![${markdownImageAlt(alt)}](${markdownImageDestination(src)})`
 }
 
 /** Find Markdown image snippets (and resized HTML img tags) with source ranges. */
@@ -85,8 +105,8 @@ export function findMarkdownImages(markdown) {
     images.push({
       start: match.index,
       end: match.index + match[0].length,
-      alt: match[1] || '',
-      src: match[2],
+      alt: (match[1] || '').replace(/\\([[\]])/g, '$1'),
+      src: match[2].startsWith('<') ? match[2].slice(1, -1) : match[2],
       raw: match[0],
       kind: 'markdown',
     })

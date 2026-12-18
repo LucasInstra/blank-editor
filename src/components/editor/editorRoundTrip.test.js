@@ -67,6 +67,22 @@ describe('rich-text Markdown round trip', () => {
     expect(html).toContain('data-align="center"')
   })
 
+  it('escapes image alt, title and spaced sources so Markdown stays parseable', () => {
+    const cases = [
+      '![a](x.png "he said \\"hi\\"")',
+      '![a \\[b](x.png)',
+      '![a (1)](<my img.png>)',
+    ]
+    for (const md of cases) {
+      const editor = new Editor({ extensions: editorExtensions, content: md, contentType: 'markdown' })
+      const once = editor.getMarkdown()
+      const again = new Editor({ extensions: editorExtensions, content: once, contentType: 'markdown' })
+      expect(again.getHTML().replace(/%20/g, ' ')).toBe(editor.getHTML().replace(/%20/g, ' '))
+      editor.destroy()
+      again.destroy()
+    }
+  })
+
   it('round-trips free horizontal image offsets', () => {
     const markdown =
       '<img src="data:image/png;base64,AAAA" alt="diagram" width="300" height="200" data-offset="0.37" />'

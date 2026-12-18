@@ -4,6 +4,10 @@ import { registerEscape } from './escapeStack'
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+// Open dialogs, oldest first. Only the topmost one traps Tab, so a dialog opened
+// over another (for example a confirmation over a modal) is not fought by it.
+const trapStack = []
+
 function focusableItems(node) {
   return Array.from(node.querySelectorAll(FOCUSABLE)).filter(
     (el) => el.getAttribute('aria-hidden') !== 'true' && !el.classList.contains('hidden')
@@ -37,8 +41,11 @@ export function useModalFocus(onClose, { onEscape } = {}) {
       if (onEscapeRef.current) onEscapeRef.current()
       else onCloseRef.current?.()
     })
+    const trapToken = {}
+    trapStack.push(trapToken)
     const onKey = (e) => {
       if (e.key !== 'Tab' || !node) return
+      if (trapStack[trapStack.length - 1] !== trapToken) return
       const items = focusableItems(node)
       if (items.length === 0) {
         e.preventDefault()
@@ -66,6 +73,8 @@ export function useModalFocus(onClose, { onEscape } = {}) {
       cancelAnimationFrame(frame)
       window.removeEventListener('keydown', onKey, true)
       unregisterEscape()
+      const trapIndex = trapStack.indexOf(trapToken)
+      if (trapIndex >= 0) trapStack.splice(trapIndex, 1)
       if (previous && document.contains(previous)) previous.focus?.()
     }
   }, [])

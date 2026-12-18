@@ -111,7 +111,7 @@ export default function ShareLinkControls({ page, onOpenAccount, onToast }) {
       ) : loading ? (
         <div className={`${mutedRowClass} text-zinc-400 dark:text-zinc-500`}>
           <Link2 size={16} />
-          <span>Checking public link…</span>
+          <span>{t('share.checking')}</span>
         </div>
       ) : loadError ? (
         <div className={`${mutedRowClass} text-zinc-400 dark:text-zinc-500`}>

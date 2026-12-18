@@ -6,8 +6,8 @@ import { useT } from '../lib/i18n'
 export function ConfirmDialog({
   title,
   message,
-  confirmLabel = 'Delete',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   tone = 'danger',
   onConfirm,
   onCancel,
@@ -42,7 +42,7 @@ export function ConfirmDialog({
             onClick={onCancel}
             className="rounded-md border border-zinc-200 px-3.5 py-2 text-sm text-zinc-600 transition-colors hover:bg-zinc-100 sm:px-3 sm:py-1.5 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
           >
-            {cancelLabel}
+            {cancelLabel ?? t('common.cancel')}
           </button>
           <button
             type="button"
@@ -54,7 +54,7 @@ export function ConfirmDialog({
                 : 'bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200'
             )}
           >
-            {confirmLabel}
+            {confirmLabel ?? t('confirm.confirmDelete')}
           </button>
         </div>
       </div>
@@ -67,7 +67,7 @@ export function PromptDialog({
   label,
   initialValue = '',
   placeholder = '',
-  confirmLabel = 'Save',
+  confirmLabel,
   allowEmpty = true,
   onConfirm,
   onCancel,
@@ -138,7 +138,7 @@ export function PromptDialog({
             disabled={!allowEmpty && !value.trim()}
             className="rounded-md bg-zinc-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 sm:px-3 sm:py-1.5 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
           >
-            {confirmLabel}
+            {confirmLabel ?? t('confirm.save')}
           </button>
         </div>
       </form>

@@ -81,7 +81,10 @@ function parseIncomingLibrary(body) {
     : body.deleted && typeof body.deleted === 'object'
       ? body.deleted
       : []
-  if (Array.isArray(deletedInput) && deletedInput.length > MAX_DELETED) {
+  const deletedCount = Array.isArray(deletedInput)
+    ? deletedInput.length
+    : Object.keys(deletedInput).length
+  if (deletedCount > MAX_DELETED) {
     throw new HttpError(413, 'Too many deleted entries', 'payload_too_large')
   }
   const deleted = {}
@@ -152,7 +155,9 @@ async function handleSync(request, env) {
            data = excluded.data,
            updated_at = excluded.updated_at,
            deleted_at = NULL,
-           server_updated_at = excluded.server_updated_at`
+           server_updated_at = excluded.server_updated_at
+         WHERE (pages.deleted_at IS NULL AND pages.updated_at <= excluded.updated_at)
+            OR (pages.deleted_at IS NOT NULL AND pages.deleted_at <= excluded.updated_at)`
       ).bind(user.id, page.id, data, pageTimestamp(page), now)
     )
   }
@@ -168,12 +173,17 @@ async function handleSync(request, env) {
            data = NULL,
            updated_at = 0,
            deleted_at = excluded.deleted_at,
-           server_updated_at = excluded.server_updated_at`
+           server_updated_at = excluded.server_updated_at
+         WHERE (pages.deleted_at IS NULL AND pages.updated_at < excluded.deleted_at)
+            OR (pages.deleted_at IS NOT NULL AND pages.deleted_at <= excluded.deleted_at)`
       ).bind(user.id, id, deletedAt, now)
     )
     // A deleted page must stop being publicly readable.
     statements.push(
-      env.DB.prepare('DELETE FROM shares WHERE user_id = ? AND page_id = ?').bind(user.id, id)
+      env.DB.prepare(
+        `DELETE FROM shares WHERE user_id = ? AND page_id = ?
+           AND EXISTS (SELECT 1 FROM pages WHERE user_id = ? AND id = ? AND deleted_at IS NOT NULL)`
+      ).bind(user.id, id, user.id, id)
     )
   }
 
@@ -254,6 +264,16 @@ async function handleCreateOrUpdatePageShare(request, env, pageId) {
         .run()
       return json({ share: publicShare({ slug, title, content, updated_at: now }) })
     } catch (err) {
+      // A concurrent request may have created the share for this page already.
+      const raced = await findPageShare(env, user.id, pageId)
+      if (raced) {
+        await env.DB.prepare(
+          'UPDATE shares SET title = ?, content = ?, updated_at = ? WHERE slug = ?'
+        )
+          .bind(title, content, now, raced.slug)
+          .run()
+        return json({ share: publicShare({ ...raced, title, content, updated_at: now }) })
+      }
       if (attempt === 3) throw err
     }
   }

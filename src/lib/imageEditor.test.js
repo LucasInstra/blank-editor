@@ -197,3 +197,16 @@ describe('markdown image helpers', () => {
     expect(replaced).toContain('data-offset="0.37"')
   })
 })
+
+describe('markdown image escaping', () => {
+  it('finds and rewrites images with spaced sources and bracketed alt text', () => {
+    const md = 'a ![x \\[1\\]](<my img.png> "t") b'
+    const [img] = findMarkdownImages(md)
+    expect(img.src).toBe('my img.png')
+    expect(img.alt).toBe('x [1]')
+    expect(img.raw).toBe('![x \\[1\\]](<my img.png> "t")')
+    expect(markdownImageMarkup('my img.png', 'x [1]')).toBe('![x \\[1\\]](<my%20img.png>)')
+    const out = replaceMarkdownImage(md, img, 'new.png')
+    expect(out).toBe('a ![x \\[1\\]](new.png) b')
+  })
+})

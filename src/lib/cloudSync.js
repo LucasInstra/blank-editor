@@ -19,6 +19,7 @@ let visibilityHandler = null
 let syncInFlight = null
 let lastSyncedSignature = null
 let lastSyncedUserId = null
+let failedAttempts = 0
 
 function cleanPageForCloud(page) {
   return {
@@ -121,10 +122,19 @@ export async function syncNow({ force = false } = {}) {
     try {
       const data = await syncLibrary(snapshot)
       const live = useStore.getState()
-      if (!live.accountUser || live.accountUser.id !== requestUserId) return { ok: false }
+      if (!live.accountUser || live.accountUser.id !== requestUserId) {
+        // A different account signed in while this request was in flight; its own
+        // syncNow() was coalesced into this one, so it still needs a push.
+        if (live.accountUser) {
+          lastSyncedSignature = null
+          scheduleSync(0)
+        }
+        return { ok: false }
+      }
       live.applyCloudSync({ pages: data.pages || [], deleted: data.deleted || [] })
       const afterSignature = signatureOf(librarySnapshot(useStore.getState()))
       lastSyncedSignature = afterSignature
+      failedAttempts = 0
       useStore.getState().setSyncStatus('synced')
       // Local edits made while the request was in flight still need a push.
       if (afterSignature !== signature) scheduleSync(1200)
@@ -134,6 +144,7 @@ export async function syncNow({ force = false } = {}) {
       if (err instanceof CloudApiError && err.status === 401) {
         lastSyncedUserId = null
         lastSyncedSignature = null
+        failedAttempts = 0
         live.setAccountUser(null)
         return { ok: false, error: err }
       }
@@ -141,6 +152,9 @@ export async function syncNow({ force = false } = {}) {
         (typeof navigator !== 'undefined' && navigator.onLine === false) ||
         (err instanceof CloudApiError && err.status === 0)
       live.setSyncStatus(offline ? 'offline' : 'error', err?.message || 'Sync failed')
+      // Retry with exponential backoff (5s, 10s, ... capped at the 60s poll interval).
+      failedAttempts += 1
+      scheduleSync(Math.min(SYNC_INTERVAL_MS, 5000 * 2 ** (failedAttempts - 1)))
       return { ok: false, error: err }
     } finally {
       syncInFlight = null
@@ -152,6 +166,9 @@ export async function syncNow({ force = false } = {}) {
 
 export async function signOut() {
   await apiLogout()
+  if (debounceTimer) clearTimeout(debounceTimer)
+  debounceTimer = null
+  failedAttempts = 0
   lastSyncedUserId = null
   lastSyncedSignature = null
   const store = useStore.getState()
