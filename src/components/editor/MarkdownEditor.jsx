@@ -513,13 +513,8 @@ export default function MarkdownEditor({ pageId, content }) {
 
   useEffect(() => {
     if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto'
-      textareaRef.current.style.height = textareaRef.current.scrollHeight + 'px'
+      textareaRef.current.focus()
     }
-  }, [content])
-
-  useEffect(() => {
-    textareaRef.current?.focus()
   }, [pageId])
 
   useEffect(() => {
@@ -571,7 +566,7 @@ export default function MarkdownEditor({ pageId, content }) {
         <pre
           aria-hidden="true"
           data-testid="markdown-highlight"
-          className="editor-source markdown-highlight pointer-events-none absolute inset-0 m-0 select-none overflow-hidden whitespace-pre-wrap break-words p-0 text-zinc-800 dark:text-zinc-200"
+          className="editor-source markdown-highlight pointer-events-none relative z-0 m-0 min-h-[60vh] w-full select-none whitespace-pre-wrap break-words p-0 text-zinc-800 dark:text-zinc-200"
         >
           {highlightTokens.length > 0 ? (
             highlightTokens.map((token, index) => (
@@ -584,6 +579,7 @@ export default function MarkdownEditor({ pageId, content }) {
               {t('editor.placeholderMarkdown')}
             </span>
           )}
+          {content?.endsWith('\n') ? <br /> : null}
         </pre>
         <textarea
           ref={textareaRef}
@@ -610,7 +606,7 @@ export default function MarkdownEditor({ pageId, content }) {
             hideSidebarIfFullWidth()
           }}
           spellCheck={spellcheck}
-          className="editor-source markdown-source-input relative z-10 block min-h-[60vh] w-full resize-none border-none bg-transparent p-0 focus:outline-none focus:ring-0"
+          className="editor-source markdown-source-input absolute inset-0 z-10 block h-full w-full resize-none overflow-hidden border-none bg-transparent p-0 focus:outline-none focus:ring-0"
         />
       </div>
       {showFixedToolbar && <MarkdownToolbar state={formatState} onCommand={runCommand} />}
