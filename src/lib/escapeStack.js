@@ -14,12 +14,14 @@ function getStack() {
       'keydown',
       (event) => {
         if (event.key !== 'Escape') return
+        if (event.isComposing || event.keyCode === 229 || event.repeat) return
         const layers = window[STACK_KEY]
         const top = layers[layers.length - 1]
         if (!top) return
         event.preventDefault()
         event.stopImmediatePropagation()
-        top()
+        if (typeof top === 'function') top()
+        else top.handler?.()
       },
       true
     )
@@ -29,10 +31,15 @@ function getStack() {
 
 /** Register an Escape handler for a layer; call the returned function to remove it. */
 export function registerEscape(handler) {
+  if (typeof handler !== 'function') return () => {}
   const stack = getStack()
-  stack.push(handler)
+  const entry = { handler }
+  let removed = false
+  stack.push(entry)
   return () => {
-    const index = stack.lastIndexOf(handler)
+    if (removed) return
+    removed = true
+    const index = stack.indexOf(entry)
     if (index >= 0) stack.splice(index, 1)
   }
 }

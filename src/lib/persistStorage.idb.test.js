@@ -143,4 +143,24 @@ describe('idbStorage with IndexedDB', () => {
     expect(window.localStorage.getItem('remove-1:fallback')).toBeNull()
     await expect(readRawIDB('remove-1')).resolves.toBeUndefined()
   })
+
+  it('never promotes a stale localStorage copy over IndexedDB when localStorage throws QuotaExceededError', async () => {
+    await storage.idbStorage.setItem('quota-1', '{"v":"fresh-in-idb"}')
+    await storage.flushPersistedWrites()
+    // Seed an older copy in localStorage as if left over from earlier.
+    window.localStorage.setItem('quota-1', '{"v":"stale-old"}')
+
+    await storage.idbStorage.setItem('quota-1', '{"v":"very-large-pending"}')
+    const setSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key) => {
+      if (key === 'quota-1') throw new DOMException('Quota exceeded', 'QuotaExceededError')
+    })
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+    setSpy.mockRestore()
+
+    expect(window.localStorage.getItem('quota-1:fallback')).toBeNull()
+    expect(window.localStorage.getItem('quota-1')).toBeNull()
+    await storage.flushPersistedWrites()
+    await expect(storage.idbStorage.getItem('quota-1')).resolves.toBe('{"v":"very-large-pending"}')
+  })
 })

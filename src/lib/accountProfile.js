@@ -5,9 +5,15 @@
  */
 export function resolveAccountProfile(accountUser, accountProfiles = {}) {
   if (!accountUser) return null
-  const override = accountProfiles?.[accountUser.id] || null
+  const override =
+    accountProfiles && Object.hasOwn(accountProfiles, accountUser.id)
+      ? accountProfiles[accountUser.id]
+      : null
   const overrideName = typeof override?.name === 'string' ? override.name.trim() : ''
-  const name = overrideName || accountUser.name?.trim() || accountUser.login || ''
-  const avatar = override && override.avatar !== undefined ? override.avatar : accountUser.avatarUrl || null
+  const userName = typeof accountUser.name === 'string' ? accountUser.name.trim() : ''
+  const name = overrideName || userName || accountUser.login || ''
+  const rawAvatar =
+    override && override.avatar !== undefined ? override.avatar : accountUser.avatarUrl || null
+  const avatar = typeof rawAvatar === 'string' && rawAvatar.trim() ? rawAvatar : null
   return { name, avatar }
 }

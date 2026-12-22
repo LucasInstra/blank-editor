@@ -176,4 +176,55 @@ describe('cloudSync', () => {
     await vi.advanceTimersByTimeAsync(10)
     expect(calls).toBe(2)
   })
+
+  it('pushes local edits made while a sync request is in flight', async () => {
+    let calls = 0
+    let releaseFirst
+    const pushedContents = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url, init) => {
+        calls += 1
+        const body = JSON.parse(init.body)
+        pushedContents.push(body.pages[0]?.content)
+        if (calls === 1) {
+          await new Promise((r) => {
+            releaseFirst = r
+          })
+          return jsonResponse({ pages: body.pages, deleted: [] })
+        }
+        return jsonResponse({ pages: body.pages, deleted: [] })
+      })
+    )
+    const first = syncNow({ force: true })
+    await vi.advanceTimersByTimeAsync(0)
+    useStore.getState().updatePage('a', { content: 'edited-in-flight' })
+    releaseFirst()
+    await first
+    await vi.advanceTimersByTimeAsync(1300)
+    expect(calls).toBe(2)
+    expect(pushedContents).toEqual(['local', 'edited-in-flight'])
+  })
+
+  it('does not sign out a newly signed-in user when an old account sync returns 401', async () => {
+    let releaseFirst
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        if (!releaseFirst) {
+          await new Promise((r) => {
+            releaseFirst = r
+          })
+          return jsonResponse({ error: 'Unauthorized' }, 401)
+        }
+        return jsonResponse({ pages: [], deleted: [] })
+      })
+    )
+    const first = syncNow({ force: true })
+    await vi.advanceTimersByTimeAsync(0)
+    useStore.setState({ accountUser: { id: 'u2', login: 'b', name: 'B', avatarUrl: '' } })
+    releaseFirst()
+    await first
+    expect(useStore.getState().accountUser?.id).toBe('u2')
+  })
 })

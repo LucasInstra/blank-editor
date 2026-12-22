@@ -273,4 +273,30 @@ describe('page actions', () => {
     expect(created.goalValue).toBeNull()
     expect(useStore.getState().activePageId).toBe(id)
   })
+
+  it('stamps tombstones strictly newer than future-skewed page timestamps', () => {
+    const future = Date.now() + 60_000
+    useStore.setState({
+      pages: [page('skewed', { updatedAt: future, modifiedAt: future })],
+      activePageId: 'skewed',
+      deletedPages: {},
+    })
+    useStore.getState().deletePage('skewed')
+    expect(useStore.getState().deletedPages.skewed).toBeGreaterThan(future)
+  })
+
+  it('rejects fractional, zero and Infinity goals and whitelists persisted keys', () => {
+    useStore.getState().setPageGoal('a', 'word', 0.5)
+    expect(useStore.getState().pages[0]).toMatchObject({ goalType: null, goalValue: null })
+    useStore.getState().setPageGoal('a', 'word', Infinity)
+    expect(useStore.getState().pages[0]).toMatchObject({ goalType: null, goalValue: null })
+
+    const normalized = normalizePersisted({
+      theme: 'dark',
+      accountUser: { id: 'injected' },
+      addPage: 'clobbered',
+    })
+    expect(normalized.accountUser).toBeUndefined()
+    expect(normalized.addPage).toBeUndefined()
+  })
 })

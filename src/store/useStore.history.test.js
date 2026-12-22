@@ -76,5 +76,12 @@ describe('page snapshots and mode undo', () => {
     expect(ok).toBe(true)
     expect(useStore.getState().editorMode).toBe('richtext')
     expect(useStore.getState().pages[0].content).toBe('before-switch')
+
+    // Redoing a mode switch allows undoing it again.
+    expect(useStore.getState().redoModeSwitch()).toBe(true)
+    expect(useStore.getState().editorMode).toBe('markdown')
+    expect(useStore.getState().modeSwitchPending).toBe(true)
+    expect(useStore.getState().undoModeSwitch()).toBe(true)
+    expect(useStore.getState().editorMode).toBe('richtext')
   })
 })

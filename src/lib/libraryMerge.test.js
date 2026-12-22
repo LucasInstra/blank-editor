@@ -110,4 +110,25 @@ describe('mergeLibraries', () => {
       x: 5,
     })
   })
+
+  it('handles prototype property names as page ids without failing deletion', () => {
+    const merged = mergeLibraries({
+      localPages: [
+        page('toString', { updatedAt: 100 }),
+        page('constructor', { updatedAt: 100 }),
+        page('__proto__', { updatedAt: 100 }),
+      ],
+      localDeleted: {},
+      remotePages: [],
+      remoteDeleted: [
+        { id: 'toString', deletedAt: 200 },
+        { id: 'constructor', deletedAt: 200 },
+        { id: '__proto__', deletedAt: 200 },
+      ],
+    })
+    expect(merged.pages).toEqual([])
+    expect(Object.hasOwn(merged.deletedPages, 'toString')).toBe(true)
+    expect(Object.hasOwn(merged.deletedPages, 'constructor')).toBe(true)
+    expect(Object.hasOwn(merged.deletedPages, '__proto__')).toBe(true)
+  })
 })

@@ -1,4 +1,5 @@
 const API_BASE = String(import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
+const REQUEST_TIMEOUT_MS = 30_000
 
 export class CloudApiError extends Error {
   constructor(message, status = 0, code = 'error') {
@@ -12,6 +13,10 @@ export class CloudApiError extends Error {
 async function request(path, { method = 'GET', body } = {}) {
   let response
   try {
+    const signal =
+      typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+        : undefined
     response = await fetch(`${API_BASE}${path}`, {
       method,
       credentials: 'include',
@@ -20,8 +25,12 @@ async function request(path, { method = 'GET', body } = {}) {
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      ...(signal ? { signal } : {}),
     })
-  } catch {
+  } catch (err) {
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      throw new CloudApiError('Request timed out', 0, 'timeout')
+    }
     throw new CloudApiError('Network unavailable', 0, 'network')
   }
 
@@ -38,7 +47,24 @@ async function request(path, { method = 'GET', body } = {}) {
       data?.code || 'error'
     )
   }
+  if (data === null) {
+    throw new CloudApiError('Invalid server response', response.status, 'invalid_response')
+  }
   return data
+}
+
+function cleanReturnTo(returnTo) {
+  if (returnTo) return returnTo
+  if (typeof window === 'undefined') return '/'
+  const url = new URL(window.location.href)
+  url.searchParams.delete('auth_error')
+  url.searchParams.delete('signed_in')
+  return `${url.pathname}${url.search}`
+}
+
+function oauthSignInUrl(provider, returnTo) {
+  const target = cleanReturnTo(returnTo)
+  return `${API_BASE}/api/auth/${provider}?returnTo=${encodeURIComponent(target)}`
 }
 
 export function getMe() {
@@ -50,21 +76,11 @@ export function logout() {
 }
 
 export function githubSignInUrl(returnTo) {
-  const target =
-    returnTo ||
-    (typeof window !== 'undefined'
-      ? `${window.location.pathname}${window.location.search}`
-      : '/')
-  return `${API_BASE}/api/auth/github?returnTo=${encodeURIComponent(target)}`
+  return oauthSignInUrl('github', returnTo)
 }
 
 export function googleSignInUrl(returnTo) {
-  const target =
-    returnTo ||
-    (typeof window !== 'undefined'
-      ? `${window.location.pathname}${window.location.search}`
-      : '/')
-  return `${API_BASE}/api/auth/google?returnTo=${encodeURIComponent(target)}`
+  return oauthSignInUrl('google', returnTo)
 }
 
 export function requestEmailCode(email) {

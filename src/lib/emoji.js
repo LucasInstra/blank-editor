@@ -96,6 +96,19 @@ export const EMOJIS = [
 
 export const RECENT_EMOJIS_KEY = 'blank-editor-recent-emojis-v1'
 const MAX_RECENT = 12
+const EMOJI_BY_CHAR = new Map(EMOJIS.map((item) => [item.emoji, item]))
+let cachedRecentRaw = undefined
+let cachedRecentList = []
+
+function paragraphTextBefore($from) {
+  const parent = $from.parent
+  if (typeof parent?.textBetween === 'function') {
+    return parent.textBetween(0, $from.parentOffset, '\n', (leaf) =>
+      leaf?.type?.name === 'hardBreak' ? '\n' : '\ufffc'
+    )
+  }
+  return (parent?.textContent || '').slice(0, $from.parentOffset)
+}
 
 export function getEmojiTriggerState(state) {
   if (!state || !state.selection || !state.selection.empty) return null
@@ -103,7 +116,7 @@ export function getEmojiTriggerState(state) {
   if ($from.parent?.type?.name !== 'paragraph') return null
   const size = $from.parent.content?.size ?? 0
   if ($from.parentOffset !== size) return null
-  const textBefore = ($from.parent.textContent || '').slice(0, $from.parentOffset)
+  const textBefore = paragraphTextBefore($from)
   const match = /(?:^|\s):([a-zA-Z0-9_+-]*)$/.exec(textBefore)
   if (!match) return null
   const query = match[1]
@@ -126,8 +139,7 @@ export function getEmojiResults(query) {
   const q = (query || '').trim().toLowerCase()
   if (q) return searchEmojis(q, 32)
   const recent = loadRecentEmojis()
-  const byEmoji = new Map(EMOJIS.map((item) => [item.emoji, item]))
-  const fromRecent = recent.map((emoji) => byEmoji.get(emoji)).filter(Boolean)
+  const fromRecent = recent.map((emoji) => EMOJI_BY_CHAR.get(emoji)).filter(Boolean)
   const seen = new Set(fromRecent.map((item) => item.emoji))
   const rest = EMOJIS.filter((item) => !seen.has(item.emoji))
   return [...fromRecent, ...rest].slice(0, 32)
@@ -136,9 +148,17 @@ export function getEmojiResults(query) {
 export function loadRecentEmojis() {
   try {
     const raw = window.localStorage.getItem(RECENT_EMOJIS_KEY)
-    if (!raw) return []
+    if (raw === cachedRecentRaw) return cachedRecentList
+    cachedRecentRaw = raw
+    if (!raw) {
+      cachedRecentList = []
+      return cachedRecentList
+    }
     const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed.filter((e) => typeof e === 'string').slice(0, MAX_RECENT) : []
+    cachedRecentList = Array.isArray(parsed)
+      ? parsed.filter((e) => typeof e === 'string').slice(0, MAX_RECENT)
+      : []
+    return cachedRecentList
   } catch {
     return []
   }
@@ -148,7 +168,10 @@ export function pushRecentEmoji(emoji) {
   try {
     const list = loadRecentEmojis().filter((e) => e !== emoji)
     const next = [emoji, ...list].slice(0, MAX_RECENT)
-    window.localStorage.setItem(RECENT_EMOJIS_KEY, JSON.stringify(next))
+    const serialized = JSON.stringify(next)
+    window.localStorage.setItem(RECENT_EMOJIS_KEY, serialized)
+    cachedRecentRaw = serialized
+    cachedRecentList = next
     return next
   } catch {
     return []

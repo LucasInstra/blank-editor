@@ -9,6 +9,7 @@ import {
 
 const SYNC_DEBOUNCE_MS = 1800
 const SYNC_INTERVAL_MS = 60000
+const VISIBILITY_PULL_COOLDOWN_MS = 10000
 
 let initialized = false
 let unsubscribeStore = null
@@ -19,7 +20,10 @@ let visibilityHandler = null
 let syncInFlight = null
 let lastSyncedSignature = null
 let lastSyncedUserId = null
+let lastPullAt = 0
 let failedAttempts = 0
+let applyingRemoteSync = false
+let authEpoch = 0
 
 function cleanPageForCloud(page) {
   return {
@@ -47,16 +51,16 @@ function signatureOf(snapshot) {
   return JSON.stringify(snapshot)
 }
 
-function scheduleSync(delay = SYNC_DEBOUNCE_MS) {
+function scheduleSync(delay = SYNC_DEBOUNCE_MS, { force = false } = {}) {
   if (debounceTimer) clearTimeout(debounceTimer)
   debounceTimer = setTimeout(() => {
     debounceTimer = null
-    void syncNow()
+    void syncNow({ force })
   }, delay)
 }
 
 function handleStoreChange(state, previous) {
-  if (!state.accountUser) return
+  if (applyingRemoteSync || !state.accountUser || !state.cloudAvailable) return
   if (state.pages === previous.pages && state.deletedPages === previous.deletedPages) return
   scheduleSync()
 }
@@ -74,9 +78,11 @@ function cleanAuthParams() {
 }
 
 export async function probeCloud() {
+  const epoch = authEpoch
   const authNotice = cleanAuthParams()
   try {
     const data = await getMe()
+    if (epoch !== authEpoch) return null
     const store = useStore.getState()
     store.setCloudMeta({
       available: true,
@@ -89,16 +95,17 @@ export async function probeCloud() {
         lastSyncedUserId = data.user.id
         lastSyncedSignature = null
       }
-      scheduleSync(0)
+      scheduleSync(0, { force: true })
     } else {
       lastSyncedUserId = null
       lastSyncedSignature = null
-      if (authNotice?.authError) {
+      if (authNotice?.authError && authNotice.authError !== 'cancelled') {
         store.setSyncStatus('error', 'Sign-in failed. Please try again.')
       }
     }
     return data
   } catch {
+    if (epoch !== authEpoch) return null
     const store = useStore.getState()
     store.setCloudMeta({ available: false, authEnabled: false })
     store.setAccountUser(null)
@@ -127,20 +134,39 @@ export async function syncNow({ force = false } = {}) {
         // syncNow() was coalesced into this one, so it still needs a push.
         if (live.accountUser) {
           lastSyncedSignature = null
-          scheduleSync(0)
+          scheduleSync(0, { force: true })
         }
         return { ok: false }
       }
-      live.applyCloudSync({ pages: data.pages || [], deleted: data.deleted || [] })
+      const liveBeforeApplySignature = signatureOf(librarySnapshot(live))
+      const localEditedInFlight = liveBeforeApplySignature !== signature
+      applyingRemoteSync = true
+      try {
+        live.applyCloudSync({ pages: data.pages || [], deleted: data.deleted || [] })
+      } finally {
+        applyingRemoteSync = false
+      }
+      lastPullAt = Date.now()
       const afterSignature = signatureOf(librarySnapshot(useStore.getState()))
-      lastSyncedSignature = afterSignature
       failedAttempts = 0
       useStore.getState().setSyncStatus('synced')
-      // Local edits made while the request was in flight still need a push.
-      if (afterSignature !== signature) scheduleSync(1200)
+      if (localEditedInFlight) {
+        // Local edits made while the request was in flight still need a push.
+        lastSyncedSignature = null
+        scheduleSync(1200)
+      } else {
+        lastSyncedSignature = afterSignature
+      }
       return { ok: true }
     } catch (err) {
       const live = useStore.getState()
+      if (!live.accountUser || live.accountUser.id !== requestUserId) {
+        if (live.accountUser) {
+          lastSyncedSignature = null
+          scheduleSync(0, { force: true })
+        }
+        return { ok: false, error: err }
+      }
       if (err instanceof CloudApiError && err.status === 401) {
         lastSyncedUserId = null
         lastSyncedSignature = null
@@ -148,13 +174,18 @@ export async function syncNow({ force = false } = {}) {
         live.setAccountUser(null)
         return { ok: false, error: err }
       }
-      const offline =
-        (typeof navigator !== 'undefined' && navigator.onLine === false) ||
-        (err instanceof CloudApiError && err.status === 0)
+      const browserOffline = typeof navigator !== 'undefined' && navigator.onLine === false
+      const offline = browserOffline || (err instanceof CloudApiError && err.status === 0)
       live.setSyncStatus(offline ? 'offline' : 'error', err?.message || 'Sync failed')
-      // Retry with exponential backoff (5s, 10s, ... capped at the 60s poll interval).
-      failedAttempts += 1
-      scheduleSync(Math.min(SYNC_INTERVAL_MS, 5000 * 2 ** (failedAttempts - 1)))
+      // Retry with exponential backoff when the browser is online and tab is visible.
+      // When offline or hidden, onlineHandler / visibilityHandler resumes sync.
+      const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
+      if (!browserOffline && !hidden) {
+        failedAttempts += 1
+        scheduleSync(Math.min(SYNC_INTERVAL_MS, 5000 * 2 ** (failedAttempts - 1)), {
+          force: true,
+        })
+      }
       return { ok: false, error: err }
     } finally {
       syncInFlight = null
@@ -165,38 +196,53 @@ export async function syncNow({ force = false } = {}) {
 }
 
 export async function signOut() {
-  await apiLogout()
+  authEpoch += 1
   if (debounceTimer) clearTimeout(debounceTimer)
   debounceTimer = null
-  failedAttempts = 0
-  lastSyncedUserId = null
-  lastSyncedSignature = null
-  const store = useStore.getState()
-  store.setAccountUser(null)
-  store.setSyncStatus('idle')
+  try {
+    await apiLogout()
+  } finally {
+    failedAttempts = 0
+    lastSyncedUserId = null
+    lastSyncedSignature = null
+    const store = useStore.getState()
+    store.setAccountUser(null)
+    store.setSyncStatus('idle')
+  }
 }
 
 export function initCloudSync() {
-  if (initialized) return () => {}
+  if (initialized || typeof window === 'undefined' || typeof document === 'undefined') {
+    return () => {}
+  }
   initialized = true
   unsubscribeStore = useStore.subscribe(handleStoreChange)
   onlineHandler = () => {
     const state = useStore.getState()
+    if (!state.cloudAvailable) {
+      void probeCloud()
+      return
+    }
     if (state.accountUser) {
+      failedAttempts = 0
       state.setSyncStatus('idle')
       void syncNow({ force: true })
     }
   }
   visibilityHandler = () => {
-    if (document.visibilityState === 'visible' && useStore.getState().accountUser) {
-      void syncNow()
+    if (document.visibilityState !== 'visible') return
+    const state = useStore.getState()
+    if (!state.accountUser || !state.cloudAvailable) return
+    if (Date.now() - lastPullAt < VISIBILITY_PULL_COOLDOWN_MS && state.syncStatus === 'synced') {
+      return
     }
+    void syncNow({ force: true })
   }
   window.addEventListener('online', onlineHandler)
   document.addEventListener('visibilitychange', visibilityHandler)
   intervalTimer = setInterval(() => {
     if (document.visibilityState === 'visible' && useStore.getState().accountUser) {
-      void syncNow()
+      void syncNow({ force: true })
     }
   }, SYNC_INTERVAL_MS)
   void probeCloud()
@@ -207,8 +253,15 @@ export function initCloudSync() {
     debounceTimer = null
     unsubscribeStore?.()
     unsubscribeStore = null
-    window.removeEventListener('online', onlineHandler)
-    document.removeEventListener('visibilitychange', visibilityHandler)
-    clearInterval(intervalTimer)
+    if (onlineHandler) window.removeEventListener('online', onlineHandler)
+    onlineHandler = null
+    if (visibilityHandler) document.removeEventListener('visibilitychange', visibilityHandler)
+    visibilityHandler = null
+    if (intervalTimer) clearInterval(intervalTimer)
+    intervalTimer = null
+    failedAttempts = 0
+    lastSyncedSignature = null
+    lastSyncedUserId = null
+    lastPullAt = 0
   }
 }

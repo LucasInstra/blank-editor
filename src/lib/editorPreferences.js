@@ -17,10 +17,12 @@ export const TEXT_SIZE_OPTIONS = [
 ]
 
 export function optionLabel(options, id) {
+  if (!Array.isArray(options) || options.length === 0) return ''
   return options.find((option) => option.id === id)?.label || options[0].label
 }
 
 export function cycleOption(options, current) {
+  if (!Array.isArray(options) || options.length === 0) return current
   const index = options.findIndex((option) => option.id === current)
   return options[(index + 1) % options.length].id
 }

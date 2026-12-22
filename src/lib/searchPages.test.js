@@ -79,4 +79,27 @@ describe('accent-insensitive search', () => {
     const groups = pageSearchGroups(pt, 'coracao', { currentPageId: 'a' })
     expect(groups[0].rows[0].snippet.matchRanges).toEqual([{ start: 0, end: 7 }])
   })
+
+  it('ignores base64 image blobs and preserves snippet offsets for Turkish İ', () => {
+    const withImage = [
+      {
+        id: 'img',
+        title: 'Photo',
+        content: 'hello ![cat](data:image/webp;base64,UklGRkAAAABXRUJQ) world',
+        updatedAt: 2,
+      },
+      {
+        id: 'tr',
+        title: 'Note',
+        content: 'İstanbul alpha',
+        updatedAt: 1,
+      },
+    ]
+    expect(searchPages(withImage, 'base64')).toEqual([])
+    expect(searchPages(withImage, 'UklGRk')).toEqual([])
+    const groups = pageSearchGroups(withImage, 'alpha', { currentPageId: 'img' })
+    const row = groups[0].rows[0]
+    const range = row.snippet.matchRanges[0]
+    expect(row.snippet.text.slice(range.start, range.end)).toBe('alpha')
+  })
 })

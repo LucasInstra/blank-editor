@@ -9,13 +9,17 @@ const WRITE_DEBOUNCE_MS = 100
 let dbPromise = null
 let channel = null
 const listeners = new Set()
+// Map<name, { value: string, announce: boolean }>
 const pendingWrites = new Map()
+// Map<name, string>
 const inFlightWrites = new Map()
+const lastWrittenValues = new Map()
 let flushTimer = null
 let flushPromise = null
 let initialReadDone = false
 let ignorePendingOnce = false
 let suppressAnnounceOnce = false
+let externalReadInFlight = false
 
 const fallbackKey = (name) => `${name}:fallback`
 
@@ -25,12 +29,25 @@ function getDB() {
       upgrade(db) {
         if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME)
       },
+      blocking(currentVersion, blockedVersion, event) {
+        event?.target?.close?.()
+        dbPromise = null
+      },
+      terminated() {
+        dbPromise = null
+      },
     }).catch((err) => {
       dbPromise = null
       throw err
     })
   }
   return dbPromise
+}
+
+function resetIfClosedError(err) {
+  if (err && (err.name === 'InvalidStateError' || err.name === 'TransactionInactiveError')) {
+    dbPromise = null
+  }
 }
 
 function legacyGet(name) {
@@ -44,8 +61,9 @@ function legacyGet(name) {
 function legacySet(name, value) {
   try {
     window.localStorage.setItem(name, value)
+    return true
   } catch {
-    // storage unavailable or full; nothing else to do
+    return false
   }
 }
 
@@ -57,18 +75,36 @@ function legacyRemove(name) {
   }
 }
 
+function setFallbackCopy(name, value) {
+  if (legacySet(name, value)) {
+    if (!legacySet(fallbackKey(name), '1')) {
+      legacyRemove(name)
+      legacyRemove(fallbackKey(name))
+    }
+    return true
+  }
+  // Never leave a stale smaller copy marked as ":fallback" over a larger IDB store.
+  legacyRemove(name)
+  legacyRemove(fallbackKey(name))
+  return false
+}
+
 function getChannel() {
   if (channel || typeof BroadcastChannel === 'undefined') return channel
-  channel = new BroadcastChannel(CHANNEL_NAME)
-  channel.onmessage = (event) => {
-    if (!event.data || event.data.type !== 'persisted-state-written') return
-    for (const listener of listeners) {
-      try {
-        listener()
-      } catch (err) {
-        console.warn('[storage] tab sync listener failed', err)
+  try {
+    channel = new BroadcastChannel(CHANNEL_NAME)
+    channel.onmessage = (event) => {
+      if (!event.data || event.data.type !== 'persisted-state-written') return
+      for (const listener of listeners) {
+        try {
+          listener()
+        } catch (err) {
+          console.warn('[storage] tab sync listener failed', err)
+        }
       }
     }
+  } catch {
+    channel = null
   }
   return channel
 }
@@ -118,15 +154,16 @@ function validStored(raw, name) {
 function writeFallback(entries) {
   const merged = new Map(entries)
   // Pending writes are newer than the batch that just failed.
-  for (const [name, value] of pendingWrites.entries()) merged.set(name, value)
-  for (const [name, value] of merged.entries()) {
-    legacySet(name, value)
-    legacySet(fallbackKey(name), '1')
+  for (const [name, entry] of pendingWrites.entries()) {
+    const prev = merged.get(name)
+    merged.set(name, {
+      value: entry.value,
+      announce: Boolean(prev?.announce || entry.announce),
+    })
   }
-  const suppress = suppressAnnounceOnce
-  suppressAnnounceOnce = false
-  if (!suppress) {
-    for (const name of merged.keys()) announceWrite(name)
+  for (const [name, entry] of merged.entries()) {
+    setFallbackCopy(name, entry.value)
+    if (entry.announce) announceWrite(name)
   }
 }
 
@@ -135,14 +172,15 @@ async function flushPendingWrites() {
   if (pendingWrites.size === 0) return
   const entries = Array.from(pendingWrites.entries())
   pendingWrites.clear()
-  for (const [name, value] of entries) inFlightWrites.set(name, value)
+  for (const [name, entry] of entries) inFlightWrites.set(name, entry.value)
 
   let db
   try {
     db = await getDB()
   } catch (err) {
-    for (const [name, value] of entries) {
-      if (inFlightWrites.get(name) === value) inFlightWrites.delete(name)
+    resetIfClosedError(err)
+    for (const [name, entry] of entries) {
+      if (inFlightWrites.get(name) === entry.value) inFlightWrites.delete(name)
     }
     console.warn('[storage] IndexedDB unavailable, keeping localStorage fallback', err)
     writeFallback(entries)
@@ -151,25 +189,25 @@ async function flushPendingWrites() {
 
   try {
     const tx = db.transaction(STORE_NAME, 'readwrite')
-    for (const [name, value] of entries) tx.store.put(value, name)
+    for (const [name, entry] of entries) tx.store.put(entry.value, name)
     await tx.done
-    for (const [name, value] of entries) {
-      if (inFlightWrites.get(name) === value) inFlightWrites.delete(name)
+    for (const [name, entry] of entries) {
+      if (inFlightWrites.get(name) === entry.value) inFlightWrites.delete(name)
+      lastWrittenValues.set(name, entry.value)
       // A newer edit is pending or in another flush: leave its fallback copy alone.
       if (pendingWrites.has(name) || inFlightWrites.has(name)) continue
       const fallbackValue = legacyGet(fallbackKey(name)) === '1' ? legacyGet(name) : null
-      if (fallbackValue != null && fallbackValue !== value) continue
+      if (fallbackValue != null && fallbackValue !== entry.value) continue
       legacyRemove(name)
       legacyRemove(fallbackKey(name))
     }
-    const suppress = suppressAnnounceOnce
-    suppressAnnounceOnce = false
-    if (!suppress) {
-      for (const [name] of entries) announceWrite(name)
+    for (const [name, entry] of entries) {
+      if (entry.announce) announceWrite(name)
     }
   } catch (err) {
-    for (const [name, value] of entries) {
-      if (inFlightWrites.get(name) === value) inFlightWrites.delete(name)
+    resetIfClosedError(err)
+    for (const [name, entry] of entries) {
+      if (inFlightWrites.get(name) === entry.value) inFlightWrites.delete(name)
     }
     console.warn('[storage] IndexedDB write failed, keeping localStorage fallback', err)
     writeFallback(entries)
@@ -195,10 +233,9 @@ export function flushPersistedWrites() {
 function preservePendingForUnload() {
   if (pendingWrites.size === 0 && inFlightWrites.size === 0) return
   const merged = new Map(inFlightWrites)
-  for (const [name, value] of pendingWrites.entries()) merged.set(name, value)
+  for (const [name, entry] of pendingWrites.entries()) merged.set(name, entry.value)
   for (const [name, value] of merged.entries()) {
-    legacySet(name, value)
-    legacySet(fallbackKey(name), '1')
+    setFallbackCopy(name, value)
   }
 }
 
@@ -217,6 +254,7 @@ if (typeof window !== 'undefined') {
 }
 
 function scheduleFlush() {
+  if (externalReadInFlight) return
   if (flushTimer) clearTimeout(flushTimer)
   flushTimer = setTimeout(() => {
     flushTimer = null
@@ -232,11 +270,12 @@ async function readStored(name, skipLocalWait) {
       try {
         const db = await getDB()
         await db.put(STORE_NAME, fallback, name)
-        if (!pendingWrites.has(name)) {
+        if (!pendingWrites.has(name) && legacyGet(name) === fallback) {
           legacyRemove(name)
           legacyRemove(fallbackKey(name))
         }
-      } catch {
+      } catch (err) {
+        resetIfClosedError(err)
         // Keep using the localStorage fallback while IndexedDB is unavailable.
       }
       return fallback
@@ -268,19 +307,23 @@ async function readStored(name, skipLocalWait) {
     }
     const legacy = legacyGet(name)
     if (legacy != null) {
-      legacyRemove(name)
       const valid = validStored(legacy, name)
-      if (valid == null) return null
+      if (valid == null) {
+        legacyRemove(name)
+        return null
+      }
       try {
         await db.put(STORE_NAME, valid, name)
-      } catch {
-        legacySet(name, valid)
-        legacySet(fallbackKey(name), '1')
+        if (legacyGet(name) === legacy) legacyRemove(name)
+      } catch (err) {
+        resetIfClosedError(err)
+        setFallbackCopy(name, valid)
       }
       return valid
     }
     return null
   } catch (err) {
+    resetIfClosedError(err)
     console.warn('[storage] IndexedDB unavailable, using localStorage fallback', err)
     return validStored(legacyGet(name), name)
   }
@@ -297,14 +340,23 @@ export const idbStorage = {
   async getItem(name) {
     const skipLocal = ignorePendingOnce
     ignorePendingOnce = false
-    if (!skipLocal && pendingWrites.has(name)) return pendingWrites.get(name)
+    if (!skipLocal && pendingWrites.has(name)) return pendingWrites.get(name).value
+    if (skipLocal) {
+      externalReadInFlight = true
+      if (flushTimer) {
+        clearTimeout(flushTimer)
+        flushTimer = null
+      }
+    }
     let result = null
     try {
       result = await readStored(name, skipLocal)
+      if (result != null) lastWrittenValues.set(name, result)
     } catch (err) {
       console.warn('[storage] IndexedDB read failed, using localStorage fallback', err)
       result = validStored(legacyGet(name), name)
     } finally {
+      externalReadInFlight = false
       // Writes made before the first read settles are buffered and flushed now.
       initialReadDone = true
       if (pendingWrites.size > 0) scheduleFlush()
@@ -313,7 +365,18 @@ export const idbStorage = {
   },
 
   setItem(name, value) {
-    pendingWrites.set(name, value)
+    const announce = !suppressAnnounceOnce
+    suppressAnnounceOnce = false
+    const prev = pendingWrites.get(name)
+    // Skip redundant writes when transient store updates (e.g. selection count)
+    // produce the exact same persisted JSON payload.
+    if (!prev && !inFlightWrites.has(name) && lastWrittenValues.get(name) === value) {
+      return Promise.resolve()
+    }
+    pendingWrites.set(name, {
+      value,
+      announce: Boolean(prev?.announce || announce),
+    })
     // Never write before the initial read settles, otherwise the default state
     // could overwrite the stored library while hydration is still running.
     if (initialReadDone) scheduleFlush()
@@ -322,13 +385,26 @@ export const idbStorage = {
 
   async removeItem(name) {
     pendingWrites.delete(name)
+    lastWrittenValues.delete(name)
+    if (pendingWrites.size === 0 && flushTimer) {
+      clearTimeout(flushTimer)
+      flushTimer = null
+    }
+    if (flushPromise) {
+      try {
+        await flushPromise
+      } catch {
+        // ignore prior flush errors before deleting
+      }
+    }
     try {
       const db = await getDB()
       await db.delete(STORE_NAME, name)
       legacyRemove(name)
       legacyRemove(fallbackKey(name))
       announceWrite(name)
-    } catch {
+    } catch (err) {
+      resetIfClosedError(err)
       legacyRemove(name)
       legacyRemove(fallbackKey(name))
     }

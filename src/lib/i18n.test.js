@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { LANGUAGES, STRINGS, normalizeLanguage, translate } from './i18n.js'
+import { SHORTCUT_GROUPS } from './shortcuts.js'
 
 describe('i18n', () => {
   it('normalizes language ids', () => {
@@ -47,5 +48,22 @@ describe('i18n', () => {
     }
     walk(root)
     expect(undefinedKeys).toEqual([])
+  })
+
+  it('defines all shortcut group/item keys, format.md, and resists prototype keys', () => {
+    for (const group of SHORTCUT_GROUPS) {
+      expect(group.titleKey).toBeTruthy()
+      expect(Object.hasOwn(STRINGS.en, group.titleKey)).toBe(true)
+      expect(Object.hasOwn(STRINGS['pt-BR'], group.titleKey)).toBe(true)
+      for (const item of group.items) {
+        expect(item.labelKey).toBeTruthy()
+        expect(Object.hasOwn(STRINGS.en, item.labelKey)).toBe(true)
+        expect(Object.hasOwn(STRINGS['pt-BR'], item.labelKey)).toBe(true)
+      }
+    }
+    expect(STRINGS.en['format.md']).toBe('Markdown')
+    expect(STRINGS['pt-BR']['format.md']).toBe('Markdown')
+    expect(translate('en', 'toString')).toBe('toString')
+    expect(translate('en', 'constructor', { a: 1 })).toBe('constructor')
   })
 })

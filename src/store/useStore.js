@@ -10,7 +10,8 @@ import {
 import { idbStorage } from '../lib/persistStorage'
 import { titleFromMarkdown } from '../lib/markdown'
 import { clearPageHistory } from '../lib/pageUndoHistory'
-import { mergeLibraries } from '../../shared/libraryMerge.js'
+import { writeStoredLanguage, writeStoredTheme } from '../lib/theme'
+import { mergeLibraries, pageTimestamp } from '../../shared/libraryMerge.js'
 
 const createPage = () => {
   const now = Date.now()
@@ -39,19 +40,23 @@ export function isEmptyDraftPage(page) {
 }
 
 const MAX_MODE_UNDO = 30
+const VALID_THEMES = new Set(['system', 'light', 'dark'])
+const VALID_TYPEFACES = new Set(['sans', 'mono', 'serif'])
+const VALID_TEXT_SIZES = new Set(['small', 'regular', 'large'])
+const VALID_PAGE_WIDTHS = new Set(['standard', 'wide', 'full'])
 
 const PageSchema = z
   .object({
     id: z.string().min(1),
     title: z.string().catch(''),
     content: z.string().catch(''),
-    updatedAt: z.number().finite().catch(0),
-    modifiedAt: z.number().finite().optional().catch(undefined),
-    createdAt: z.number().finite().nullable().catch(null),
-    pinnedAt: z.number().finite().nullable().catch(null),
+    updatedAt: z.number().finite().nonnegative().catch(0),
+    modifiedAt: z.number().finite().nonnegative().optional().catch(undefined),
+    createdAt: z.number().finite().nonnegative().nullable().catch(null),
+    pinnedAt: z.number().finite().nonnegative().nullable().catch(null),
     isCustomTitle: z.boolean().catch(false),
     goalType: z.enum(['word', 'character']).nullable().catch(null),
-    goalValue: z.number().positive().nullable().catch(null),
+    goalValue: z.number().finite().positive().nullable().catch(null),
   })
   .passthrough()
 
@@ -61,16 +66,17 @@ function normalizePage(page) {
   if (!parsed.success) return null
   const data = parsed.data
   const now = Date.now()
-  const hasGoal = Boolean(data.goalType && data.goalValue)
+  const flooredGoal = data.goalValue ? Math.floor(data.goalValue) : 0
+  const hasGoal = Boolean(data.goalType && flooredGoal > 0)
   const updatedAt = data.updatedAt || data.createdAt || now
   return {
     ...data,
-    createdAt: data.createdAt ?? data.updatedAt ?? now,
+    createdAt: data.createdAt || updatedAt,
     updatedAt,
     modifiedAt: data.modifiedAt || updatedAt,
     pinnedAt: data.pinnedAt ?? null,
     goalType: hasGoal ? data.goalType : null,
-    goalValue: hasGoal ? data.goalValue : null,
+    goalValue: hasGoal ? flooredGoal : null,
   }
 }
 
@@ -79,7 +85,14 @@ function normalizeDeletedPages(raw) {
   const result = {}
   for (const [id, value] of Object.entries(raw)) {
     const ts = Number(value)
-    if (typeof id === 'string' && id && Number.isFinite(ts) && ts > 0) result[id] = ts
+    if (typeof id === 'string' && id && Number.isFinite(ts) && ts > 0) {
+      Object.defineProperty(result, id, {
+        value: ts,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
+    }
   }
   return result
 }
@@ -88,7 +101,7 @@ const SnapshotSchema = z
   .object({
     id: z.string().min(1),
     content: z.string().catch(''),
-    createdAt: z.number().finite().catch(0),
+    createdAt: z.number().finite().nonnegative().catch(0),
     source: z.enum(['auto', 'manual']).catch('auto'),
     label: z.string().catch(''),
   })
@@ -109,14 +122,95 @@ function normalizeSnapshots(raw) {
   return result
 }
 
+function normalizeAccountProfiles(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const result = {}
+  for (const [id, profile] of Object.entries(raw)) {
+    if (!id || !profile || typeof profile !== 'object' || Array.isArray(profile)) continue
+    const next = {}
+    if (typeof profile.name === 'string') next.name = profile.name
+    if (typeof profile.avatar === 'string' || profile.avatar === null) {
+      next.avatar = profile.avatar
+    }
+    result[id] = next
+  }
+  return result
+}
+
+function mergePageSnapshots(localSnaps, remoteSnaps, survivingIds) {
+  const merged = {}
+  const allIds = new Set([
+    ...Object.keys(localSnaps || {}),
+    ...Object.keys(remoteSnaps || {}),
+  ])
+  for (const pageId of allIds) {
+    if (survivingIds && !survivingIds.has(pageId)) continue
+    const byId = new Map()
+    for (const snap of localSnaps?.[pageId] || []) {
+      if (snap?.id) byId.set(snap.id, snap)
+    }
+    for (const snap of remoteSnaps?.[pageId] || []) {
+      if (!snap?.id) continue
+      const existing = byId.get(snap.id)
+      if (!existing || (snap.createdAt || 0) >= (existing.createdAt || 0)) {
+        byId.set(snap.id, snap)
+      }
+    }
+    const sorted = Array.from(byId.values()).sort(
+      (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
+    )
+    const trimmed = trimSnapshots(sorted, MAX_SNAPSHOTS_PER_PAGE)
+    if (trimmed.length > 0) merged[pageId] = trimmed
+  }
+  return merged
+}
+
 export function normalizePersisted(persisted) {
-  if (!persisted || typeof persisted !== 'object') return persisted
+  if (!persisted || typeof persisted !== 'object' || Array.isArray(persisted)) return persisted
   const normalized = {
-    ...persisted,
     deletedPages: normalizeDeletedPages(persisted.deletedPages),
     pageSnapshots: normalizeSnapshots(persisted.pageSnapshots),
     counterMode: persisted.counterMode === 'characters' ? 'characters' : 'words',
     hasSeenWelcome: persisted.hasSeenWelcome === true,
+  }
+  if (typeof persisted.isSidebarOpen === 'boolean') {
+    normalized.isSidebarOpen = persisted.isSidebarOpen
+  }
+  if (typeof persisted.showCounter === 'boolean') {
+    normalized.showCounter = persisted.showCounter
+  }
+  if (VALID_PAGE_WIDTHS.has(persisted.pageWidth)) {
+    normalized.pageWidth = persisted.pageWidth
+  }
+  if (persisted.editorMode === 'markdown' || persisted.editorMode === 'richtext') {
+    normalized.editorMode = persisted.editorMode
+  }
+  if (typeof persisted.showFixedToolbar === 'boolean') {
+    normalized.showFixedToolbar = persisted.showFixedToolbar
+  }
+  if (VALID_THEMES.has(persisted.theme)) {
+    normalized.theme = persisted.theme
+  }
+  if (VALID_TYPEFACES.has(persisted.typeface)) {
+    normalized.typeface = persisted.typeface
+  }
+  if (VALID_TEXT_SIZES.has(persisted.textSize)) {
+    normalized.textSize = persisted.textSize
+  }
+  if (persisted.language === 'pt-BR' || persisted.language === 'en') {
+    normalized.language = persisted.language
+  }
+  if (typeof persisted.spellcheck === 'boolean') {
+    normalized.spellcheck = persisted.spellcheck
+  }
+  if (typeof persisted.profileName === 'string') {
+    normalized.profileName = persisted.profileName
+  }
+  if (typeof persisted.profileAvatar === 'string' || persisted.profileAvatar === null) {
+    normalized.profileAvatar = persisted.profileAvatar
+  }
+  if (persisted.accountProfiles && typeof persisted.accountProfiles === 'object') {
+    normalized.accountProfiles = normalizeAccountProfiles(persisted.accountProfiles)
   }
   // Only replace pages when the stored value actually has a pages array.
   if (Array.isArray(persisted.pages)) {
@@ -192,17 +286,27 @@ export const useStore = create(
       toggleCounter: () => set((state) => ({ showCounter: !state.showCounter })),
       setCounterMode: (counterMode) =>
         set({ counterMode: counterMode === 'characters' ? 'characters' : 'words' }),
-      setTheme: (theme) => set({ theme }),
-      setTypeface: (typeface) => set({ typeface }),
-      setTextSize: (textSize) => set({ textSize }),
-      setLanguage: (language) => set({ language: language === 'pt-BR' ? 'pt-BR' : 'en' }),
+      setTheme: (theme) => {
+        const next = VALID_THEMES.has(theme) ? theme : 'system'
+        writeStoredTheme(next)
+        set({ theme: next })
+      },
+      setTypeface: (typeface) =>
+        set({ typeface: VALID_TYPEFACES.has(typeface) ? typeface : 'sans' }),
+      setTextSize: (textSize) =>
+        set({ textSize: VALID_TEXT_SIZES.has(textSize) ? textSize : 'regular' }),
+      setLanguage: (language) => {
+        const next = language === 'pt-BR' ? 'pt-BR' : 'en'
+        writeStoredLanguage(next)
+        set({ language: next })
+      },
       toggleSpellcheck: () => set((state) => ({ spellcheck: !state.spellcheck })),
-      setProfile: ({ name, avatar }) =>
+      setProfile: ({ name, avatar } = {}) =>
         set((state) => ({
           profileName: name === undefined ? state.profileName : name,
           profileAvatar: avatar === undefined ? state.profileAvatar : avatar,
         })),
-      setAccountProfile: ({ name, avatar }) =>
+      setAccountProfile: ({ name, avatar } = {}) =>
         set((state) => {
           const id = state.accountUser?.id
           if (!id) return {}
@@ -229,11 +333,13 @@ export const useStore = create(
           const next = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0
           return state.selectedCharacterCount === next ? {} : { selectedCharacterCount: next }
         }),
-      setPageWidth: (width) =>
+      setPageWidth: (width) => {
+        const next = VALID_PAGE_WIDTHS.has(width) ? width : 'standard'
         set((state) => ({
-          pageWidth: width,
-          ...(width === 'full' && state.isSidebarOpen ? { isSidebarOpen: false } : {}),
-        })),
+          pageWidth: next,
+          ...(next === 'full' && state.isSidebarOpen ? { isSidebarOpen: false } : {}),
+        }))
+      },
 
       setPreviewMarkdown: (previewMarkdown) => set({ previewMarkdown: Boolean(previewMarkdown) }),
       setPreviewSnapshot: (previewSnapshot) =>
@@ -279,7 +385,11 @@ export const useStore = create(
         })
       },
 
-      setEditorMode: (mode) => set({ editorMode: mode }),
+      setEditorMode: (mode) =>
+        set((state) => {
+          const next = mode === 'markdown' ? 'markdown' : 'richtext'
+          return state.editorMode === next ? {} : { editorMode: next }
+        }),
       toggleFixedToolbar: () =>
         set((state) => ({ showFixedToolbar: !state.showFixedToolbar })),
 
@@ -312,7 +422,7 @@ export const useStore = create(
         return newPage.id
       },
 
-      importPage: ({ title, content }) => {
+      importPage: ({ title, content } = {}) => {
         const now = Date.now()
         const newPage = {
           ...createPage(),
@@ -329,18 +439,25 @@ export const useStore = create(
           isSidebarOpen: true,
           previewMarkdown: false,
           previewSnapshot: null,
+          selectedWordCount: 0,
+          selectedCharacterCount: 0,
+          modeSwitchPending: false,
+          modeSwitchPendingPageId: null,
         }))
         return newPage.id
       },
 
       deletePage: (id) =>
         set((state) => {
-          const removed = state.pages.some((p) => p.id === id)
-          if (!removed) return {}
-          const now = Date.now()
+          const target = state.pages.find((p) => p.id === id)
+          if (!target) return {}
+          // Strictly greater than pageTimestamp so clock skew or same-ms deletes
+          // never resurrect the page during cross-tab or cloud merge.
+          const deletedAt = Math.max(Date.now(), pageTimestamp(target) + 1)
           const newPages = state.pages.filter((p) => p.id !== id)
+          const wasActive = id === state.activePageId
           let newActiveId = state.activePageId
-          if (id === state.activePageId) {
+          if (wasActive) {
             const sorted = [...newPages].sort(
               (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
             )
@@ -351,18 +468,21 @@ export const useStore = create(
           return {
             pages: newPages,
             activePageId: newActiveId,
-            deletedPages: { ...state.deletedPages, [id]: now },
+            deletedPages: { ...state.deletedPages, [id]: deletedAt },
             pageSnapshots: restSnaps,
             modeUndoStack: state.modeUndoStack.filter((e) => e.pageId !== id),
             modeRedoStack: state.modeRedoStack.filter((e) => e.pageId !== id),
             ...(state.modeSwitchPendingPageId === id
               ? { modeSwitchPending: false, modeSwitchPendingPageId: null }
               : {}),
-            selectedWordCount: 0,
-            selectedCharacterCount: 0,
-            previewMarkdown: false,
-            previewSnapshot:
-              state.previewSnapshot && id === state.activePageId ? null : state.previewSnapshot,
+            ...(wasActive
+              ? {
+                  selectedWordCount: 0,
+                  selectedCharacterCount: 0,
+                  previewMarkdown: false,
+                  previewSnapshot: null,
+                }
+              : {}),
           }
         }),
 
@@ -372,7 +492,7 @@ export const useStore = create(
           const now = Date.now()
           const tombstones = { ...state.deletedPages }
           for (const page of state.pages) {
-            tombstones[page.id] = now
+            tombstones[page.id] = Math.max(now, pageTimestamp(page) + 1)
             clearPageHistory(page.id)
           }
           return {
@@ -395,17 +515,20 @@ export const useStore = create(
 
       updatePage: (id, updates) =>
         set((state) => {
-          const contentChanged = updates.content !== undefined
+          const target = state.pages.find((p) => p.id === id)
+          if (!target) return {}
+          const contentChanged = updates.content !== undefined && updates.content !== target.content
           const now = Date.now()
           return {
             pages: state.pages.map((p) =>
               p.id === id ? { ...p, ...updates, updatedAt: now, modifiedAt: now } : p
             ),
-            // Editing content invalidates any pending mode-switch undo for the page.
+            // Editing content invalidates any pending mode-switch undo for that page.
             ...(contentChanged
               ? {
-                  modeSwitchPending: false,
-                  modeSwitchPendingPageId: null,
+                  ...(state.modeSwitchPendingPageId === id
+                    ? { modeSwitchPending: false, modeSwitchPendingPageId: null }
+                    : {}),
                   modeUndoStack: state.modeUndoStack.filter((e) => e.pageId !== id),
                   modeRedoStack: state.modeRedoStack.filter((e) => e.pageId !== id),
                 }
@@ -415,6 +538,7 @@ export const useStore = create(
 
       renamePage: (id, title) =>
         set((state) => {
+          if (!state.pages.some((p) => p.id === id)) return {}
           const trimmed = (title || '').trim()
           const now = Date.now()
           return {
@@ -433,16 +557,20 @@ export const useStore = create(
 
       pinPage: (id) =>
         set((state) => {
+          const target = state.pages.find((p) => p.id === id)
+          if (!target || target.pinnedAt != null) return {}
           const now = Date.now()
           return {
             pages: state.pages.map((p) =>
-              p.id === id ? { ...p, pinnedAt: p.pinnedAt ?? now, modifiedAt: now } : p
+              p.id === id ? { ...p, pinnedAt: now, modifiedAt: now } : p
             ),
           }
         }),
 
       unpinPage: (id) =>
         set((state) => {
+          const target = state.pages.find((p) => p.id === id)
+          if (!target || target.pinnedAt == null) return {}
           const now = Date.now()
           return {
             pages: state.pages.map((p) =>
@@ -464,14 +592,18 @@ export const useStore = create(
 
       setPageGoal: (pageId, goalType, goalValue) =>
         set((state) => {
+          if (!state.pages.some((p) => p.id === pageId)) return {}
+          const parsed = Number(goalValue)
+          const normalized = Number.isFinite(parsed) ? Math.floor(parsed) : 0
+          const hasGoal = normalized > 0
           const now = Date.now()
           return {
             pages: state.pages.map((p) =>
               p.id === pageId
                 ? {
                     ...p,
-                    goalType: goalType === 'character' ? 'character' : 'word',
-                    goalValue: goalValue > 0 ? Math.floor(goalValue) : null,
+                    goalType: hasGoal ? (goalType === 'character' ? 'character' : 'word') : null,
+                    goalValue: hasGoal ? normalized : null,
                     modifiedAt: now,
                   }
                 : p
@@ -481,6 +613,8 @@ export const useStore = create(
 
       clearPageGoal: (pageId) =>
         set((state) => {
+          const target = state.pages.find((p) => p.id === pageId)
+          if (!target || (target.goalType == null && target.goalValue == null)) return {}
           const now = Date.now()
           return {
             pages: state.pages.map((p) =>
@@ -492,14 +626,17 @@ export const useStore = create(
         }),
 
       setActivePage: (id) =>
-        set({
-          activePageId: id,
-          selectedWordCount: 0,
-          selectedCharacterCount: 0,
-          previewMarkdown: false,
-          previewSnapshot: null,
-          modeSwitchPending: false,
-          modeSwitchPendingPageId: null,
+        set((state) => {
+          if (id !== null && !state.pages.some((p) => p.id === id)) return {}
+          return {
+            activePageId: id,
+            selectedWordCount: 0,
+            selectedCharacterCount: 0,
+            previewMarkdown: false,
+            previewSnapshot: null,
+            modeSwitchPending: false,
+            modeSwitchPendingPageId: null,
+          }
         }),
 
       toggleSidebar: () => set((state) => ({ isSidebarOpen: !state.isSidebarOpen })),
@@ -546,21 +683,37 @@ export const useStore = create(
         if (!snap) return false
         const page = state.pages.find((p) => p.id === pageId)
         if (!page) return false
-        if (page.content !== snap.content) {
-          get().savePageSnapshot(pageId, {
+        const now = Date.now()
+        let nextPageSnapshots = state.pageSnapshots
+        if (page.content !== snap.content && list[0]?.content !== page.content) {
+          const backup = createSnapshot(page.content, {
             source: 'auto',
             label: 'Before restore',
           })
+          nextPageSnapshots = {
+            ...state.pageSnapshots,
+            [pageId]: trimSnapshots([backup, ...list], MAX_SNAPSHOTS_PER_PAGE),
+          }
         }
-        get().updatePage(pageId, {
-          content: snap.content,
-          ...(page.isCustomTitle ? {} : { title: titleFromMarkdown(snap.content) || '' }),
-        })
-        set((s) => ({
-          externalContentVersion: s.externalContentVersion + 1,
+        const nextTitle = page.isCustomTitle ? page.title : titleFromMarkdown(snap.content) || ''
+        set({
+          pageSnapshots: nextPageSnapshots,
+          pages: state.pages.map((p) =>
+            p.id === pageId
+              ? { ...p, content: snap.content, title: nextTitle, updatedAt: now, modifiedAt: now }
+              : p
+          ),
+          modeUndoStack: state.modeUndoStack.filter((e) => e.pageId !== pageId),
+          modeRedoStack: state.modeRedoStack.filter((e) => e.pageId !== pageId),
+          ...(state.modeSwitchPendingPageId === pageId
+            ? { modeSwitchPending: false, modeSwitchPendingPageId: null }
+            : {}),
+          externalContentVersion: state.externalContentVersion + 1,
           previewSnapshot: null,
           previewMarkdown: false,
-        }))
+          selectedWordCount: 0,
+          selectedCharacterCount: 0,
+        })
         return true
       },
 
@@ -585,13 +738,18 @@ export const useStore = create(
           editorMode: state.editorMode,
         }
         const nextUndo = state.modeUndoStack.filter((_, i) => i !== idx)
+        const hasMoreUndoForPage = nextUndo.some((e) => e.pageId === pageId)
         const now = Date.now()
         set({
           editorMode: entry.editorMode,
           modeUndoStack: nextUndo,
           modeRedoStack: [redoEntry, ...state.modeRedoStack].slice(0, MAX_MODE_UNDO),
-          modeSwitchPending: false,
-          modeSwitchPendingPageId: null,
+          modeSwitchPending: hasMoreUndoForPage,
+          modeSwitchPendingPageId: hasMoreUndoForPage ? pageId : null,
+          selectedWordCount: 0,
+          selectedCharacterCount: 0,
+          previewMarkdown: false,
+          previewSnapshot: null,
           externalContentVersion: state.externalContentVersion + 1,
           pages: state.pages.map((p) =>
             p.id === pageId
@@ -627,8 +785,12 @@ export const useStore = create(
           editorMode: entry.editorMode,
           modeRedoStack: nextRedo,
           modeUndoStack: [undoEntry, ...state.modeUndoStack].slice(0, MAX_MODE_UNDO),
-          modeSwitchPending: false,
-          modeSwitchPendingPageId: null,
+          modeSwitchPending: true,
+          modeSwitchPendingPageId: pageId,
+          selectedWordCount: 0,
+          selectedCharacterCount: 0,
+          previewMarkdown: false,
+          previewSnapshot: null,
           externalContentVersion: state.externalContentVersion + 1,
           pages: state.pages.map((p) =>
             p.id === pageId
@@ -690,10 +852,13 @@ export const useStore = create(
 
       applyCloudSync: ({ pages: remotePages = [], deleted: remoteDeleted = [] } = {}) =>
         set((state) => {
+          const cleanRemotePages = Array.isArray(remotePages)
+            ? remotePages.map(normalizePage).filter(Boolean)
+            : []
           const merged = mergeLibraries({
             localPages: state.pages,
             localDeleted: state.deletedPages,
-            remotePages,
+            remotePages: cleanRemotePages,
             remoteDeleted,
           })
           const nextPages = [...merged.pages]
@@ -702,6 +867,7 @@ export const useStore = create(
           let externalContentVersion = state.externalContentVersion
           let previewMarkdown = state.previewMarkdown
           let previewSnapshot = state.previewSnapshot
+          let activeChanged = false
 
           let nextActive = nextPages.find((p) => p.id === activePageId)
           if (!nextActive) {
@@ -714,6 +880,7 @@ export const useStore = create(
             externalContentVersion += 1
             previewMarkdown = false
             previewSnapshot = null
+            activeChanged = true
           } else if (
             previousActive &&
             (previousActive.content !== nextActive.content ||
@@ -724,6 +891,9 @@ export const useStore = create(
           }
 
           const existingIds = new Set(nextPages.map((p) => p.id))
+          for (const oldPage of state.pages) {
+            if (!existingIds.has(oldPage.id)) clearPageHistory(oldPage.id)
+          }
           const pageSnapshots = {}
           for (const [id, list] of Object.entries(state.pageSnapshots)) {
             if (existingIds.has(id)) pageSnapshots[id] = list
@@ -737,6 +907,12 @@ export const useStore = create(
             externalContentVersion,
             previewMarkdown,
             previewSnapshot,
+            modeUndoStack: state.modeUndoStack.filter((e) => existingIds.has(e.pageId)),
+            modeRedoStack: state.modeRedoStack.filter((e) => existingIds.has(e.pageId)),
+            ...(state.modeSwitchPendingPageId && !existingIds.has(state.modeSwitchPendingPageId)
+              ? { modeSwitchPending: false, modeSwitchPendingPageId: null }
+              : {}),
+            ...(activeChanged ? { selectedWordCount: 0, selectedCharacterCount: 0 } : {}),
           }
         }),
 
@@ -760,6 +936,10 @@ export const useStore = create(
       version: 2,
       storage: createJSONStorage(() => idbStorage),
       migrate: (persisted) => normalizePersisted(persisted),
+      onRehydrateStorage: () => (state) => {
+        if (state?.theme) writeStoredTheme(state.theme)
+        if (state?.language) writeStoredLanguage(state.language)
+      },
       merge: (persisted, current) => {
         const normalized = normalizePersisted(persisted) || {}
         const mixed = mergePageLists(
@@ -772,23 +952,46 @@ export const useStore = create(
         const deletedPages = Array.isArray(normalized.pages)
           ? mixed.deletedPages
           : { ...(normalized.deletedPages || {}), ...(current.deletedPages || {}) }
+        const survivingIds = new Set(pages.map((p) => p.id))
+        for (const oldPage of current.pages || []) {
+          if (!survivingIds.has(oldPage.id)) clearPageHistory(oldPage.id)
+        }
         // Cross-tab hydration keeps this tab on its own page when it still exists.
         const keepActive =
-          current.activePageId && pages.some((p) => p.id === current.activePageId)
+          current.activePageId && survivingIds.has(current.activePageId)
             ? current.activePageId
             : null
         const remoteActive =
-          normalized.activePageId && pages.some((p) => p.id === normalized.activePageId)
+          normalized.activePageId && survivingIds.has(normalized.activePageId)
             ? normalized.activePageId
             : null
+        const nextActiveId = keepActive ?? remoteActive ?? pages[0]?.id ?? null
+        const activeChanged = nextActiveId !== current.activePageId
+        const pageSnapshots = mergePageSnapshots(
+          current.pageSnapshots,
+          normalized.pageSnapshots,
+          survivingIds
+        )
         return {
           ...current,
           ...normalized,
           pages,
           deletedPages,
-          activePageId: keepActive ?? remoteActive ?? pages[0]?.id ?? null,
-          pageSnapshots: normalized.pageSnapshots || current.pageSnapshots,
+          activePageId: nextActiveId,
+          pageSnapshots,
           counterMode: normalized.counterMode || current.counterMode,
+          modeUndoStack: (current.modeUndoStack || []).filter((e) => survivingIds.has(e.pageId)),
+          modeRedoStack: (current.modeRedoStack || []).filter((e) => survivingIds.has(e.pageId)),
+          ...(activeChanged
+            ? {
+                previewMarkdown: false,
+                previewSnapshot: null,
+                selectedWordCount: 0,
+                selectedCharacterCount: 0,
+                modeSwitchPending: false,
+                modeSwitchPendingPageId: null,
+              }
+            : {}),
         }
       },
       partialize: (state) => ({
