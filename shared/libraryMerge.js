@@ -4,30 +4,53 @@
 /** Effective edit timestamp for a page (metadata edits use modifiedAt). */
 export function pageTimestamp(page) {
   const modified = Number(page?.modifiedAt)
-  if (Number.isFinite(modified) && modified > 0) return modified
   const updated = Number(page?.updatedAt)
-  return Number.isFinite(updated) && updated > 0 ? updated : 0
+  const modValid = Number.isFinite(modified) && modified > 0 ? modified : 0
+  const updValid = Number.isFinite(updated) && updated > 0 ? updated : 0
+  return Math.max(modValid, updValid)
 }
 
-/** Convert a deleted map ({ id: deletedAt }) to a plain timestamp map. */
-export function toDeletedMap(value) {
-  if (!value) return {}
+/** Copy a Map<string, number> into a plain object safely (even for keys like "__proto__"). */
+function mapToPlainObject(map) {
+  const out = {}
+  for (const [id, ts] of map.entries()) {
+    Object.defineProperty(out, id, {
+      value: ts,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    })
+  }
+  return out
+}
+
+function toDeletedEntriesMap(value) {
+  const result = new Map()
+  if (!value) return result
   if (Array.isArray(value)) {
-    const result = {}
     for (const item of value) {
-      if (!item || typeof item.id !== 'string') continue
+      if (!item || typeof item.id !== 'string' || !item.id) continue
       const ts = Number(item.deletedAt)
-      if (Number.isFinite(ts) && ts > 0) result[item.id] = ts
+      if (!Number.isFinite(ts) || ts <= 0) continue
+      const prev = result.get(item.id)
+      if (prev == null || ts > prev) result.set(item.id, ts)
     }
     return result
   }
-  if (typeof value !== 'object') return {}
-  const result = {}
+  if (typeof value !== 'object') return result
   for (const [id, rawTs] of Object.entries(value)) {
+    if (!id) continue
     const ts = Number(rawTs)
-    if (Number.isFinite(ts) && ts > 0) result[id] = ts
+    if (!Number.isFinite(ts) || ts <= 0) continue
+    const prev = result.get(id)
+    if (prev == null || ts > prev) result.set(id, ts)
   }
   return result
+}
+
+/** Convert a deleted map ({ id: deletedAt }) or list to a plain timestamp map. */
+export function toDeletedMap(value) {
+  return mapToPlainObject(toDeletedEntriesMap(value))
 }
 
 /**
@@ -43,27 +66,37 @@ export function mergeLibraries({
   remotePages = [],
   remoteDeleted = {},
 }) {
-  const tombstones = { ...toDeletedMap(localDeleted) }
-  for (const [id, ts] of Object.entries(toDeletedMap(remoteDeleted))) {
-    if (!tombstones[id] || ts > tombstones[id]) tombstones[id] = ts
+  const tombstones = toDeletedEntriesMap(localDeleted)
+  for (const [id, ts] of toDeletedEntriesMap(remoteDeleted).entries()) {
+    const prev = tombstones.get(id)
+    if (prev == null || ts > prev) tombstones.set(id, ts)
   }
 
   const byId = new Map()
   const order = []
   for (const page of localPages) {
-    if (!page || typeof page.id !== 'string') continue
-    if (!byId.has(page.id)) order.push(page.id)
-    byId.set(page.id, page)
-  }
-  const remoteOnly = []
-  const seenRemote = new Set()
-  for (const page of remotePages) {
-    if (!page || typeof page.id !== 'string') continue
+    if (!page || typeof page.id !== 'string' || !page.id) continue
     const existing = byId.get(page.id)
     if (!existing) {
-      if (!seenRemote.has(page.id)) {
-        seenRemote.add(page.id)
-        remoteOnly.push(page)
+      order.push(page.id)
+      byId.set(page.id, page)
+    } else if (pageTimestamp(page) >= pageTimestamp(existing)) {
+      byId.set(page.id, page)
+    }
+  }
+
+  const remoteOnly = new Map()
+  const remoteOrder = []
+  for (const page of remotePages) {
+    if (!page || typeof page.id !== 'string' || !page.id) continue
+    const existing = byId.get(page.id)
+    if (!existing) {
+      const prevRemote = remoteOnly.get(page.id)
+      if (!prevRemote) {
+        remoteOrder.push(page.id)
+        remoteOnly.set(page.id, page)
+      } else if (pageTimestamp(page) >= pageTimestamp(prevRemote)) {
+        remoteOnly.set(page.id, page)
       }
       continue
     }
@@ -75,24 +108,25 @@ export function mergeLibraries({
   const pages = []
   for (const id of order) {
     const page = byId.get(id)
-    const deletedAt = tombstones[id]
+    const deletedAt = tombstones.get(id)
     if (deletedAt != null && deletedAt > pageTimestamp(page)) continue
-    if (deletedAt != null) delete tombstones[id]
+    if (deletedAt != null) tombstones.delete(id)
     pages.push(page)
   }
-  for (const page of remoteOnly) {
-    const deletedAt = tombstones[page.id]
+  for (const id of remoteOrder) {
+    const page = remoteOnly.get(id)
+    const deletedAt = tombstones.get(id)
     if (deletedAt != null && deletedAt > pageTimestamp(page)) continue
-    if (deletedAt != null) delete tombstones[page.id]
+    if (deletedAt != null) tombstones.delete(id)
     pages.push(page)
   }
 
-  return { pages, deletedPages: tombstones }
+  return { pages, deletedPages: mapToPlainObject(tombstones) }
 }
 
 /** Serialize a deleted map for API responses. */
 export function deletedMapToList(deletedPages) {
-  return Object.entries(toDeletedMap(deletedPages))
+  return Array.from(toDeletedEntriesMap(deletedPages).entries())
     .map(([id, deletedAt]) => ({ id, deletedAt }))
     .sort((a, b) => b.deletedAt - a.deletedAt)
 }

@@ -5,7 +5,7 @@ import worker from '../src/index.js'
 import { createSqliteD1 } from './d1.sqlite.js'
 
 const ORIGIN = 'http://localhost:5173'
-const SCHEMA = ['0001_init.sql', '0002_auth_methods.sql']
+const SCHEMA = ['0001_init.sql', '0002_auth_methods.sql', '0003_hardening_indexes.sql']
   .map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'))
   .join('\n')
 
@@ -113,5 +113,94 @@ describe('share creation race', () => {
     expect(results.map((r) => r.status)).toEqual(Array(6).fill(200))
     const count = env.DB.raw.prepare('SELECT COUNT(*) AS n FROM shares').get().n
     expect(count).toBe(1)
+  })
+})
+
+describe('security hardening regressions', () => {
+  it('keeps resend cooldown after MAX_CODE_ATTEMPTS wrong guesses', async () => {
+    const env = createEnv({ EMAIL_FROM: 'a@b.co', RESEND_API_KEY: 'k' })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    expect((await post(env, '/api/auth/email/request', { email: 'victim@example.com' })).status).toBe(200)
+    for (let i = 0; i < 6; i += 1) {
+      await post(env, '/api/auth/email/verify', { email: 'victim@example.com', code: '000001' })
+    }
+    const resend = await post(env, '/api/auth/email/request', { email: 'victim@example.com' })
+    expect(resend.status).toBe(429)
+  })
+
+  it('refuses to publish a share for an already-deleted page', async () => {
+    const env = createEnv()
+    const cookie = await seedSession(env)
+    const now = Date.now()
+    env.DB.raw
+      .prepare(
+        'INSERT INTO pages (user_id,id,data,updated_at,deleted_at,server_updated_at) VALUES (?,?,NULL,0,?,?)'
+      )
+      .run('u1', 'gone', now, now)
+    const res = await post(env, '/api/shares/gone', { title: 't', content: 'c' }, cookie)
+    expect(res.status).toBe(409)
+  })
+
+  it('returns fresh authoritative DB state when concurrent sync wins row guard', async () => {
+    const env = createEnv()
+    const cookie = await seedSession(env)
+    const realPrepare = env.DB.prepare.bind(env.DB)
+    let injected = false
+    env.DB.prepare = (sql) => {
+      const stmt = realPrepare(sql)
+      if (!sql.includes('SELECT id, data, updated_at')) return stmt
+      return {
+        ...stmt,
+        bind: (...a) => {
+          const bound = stmt.bind(...a)
+          return {
+            ...bound,
+            async all() {
+              const res = await bound.all()
+              if (!injected) {
+                injected = true
+                const newer = { id: 'p1', title: 'WINNER', content: '', updatedAt: 900, modifiedAt: 900 }
+                env.DB.raw
+                  .prepare(
+                    'INSERT INTO pages (user_id,id,data,updated_at,deleted_at,server_updated_at) VALUES (?,?,?,?,NULL,?)'
+                  )
+                  .run('u1', 'p1', JSON.stringify(newer), 900, 900)
+              }
+              return res
+            },
+          }
+        },
+      }
+    }
+    const res = await post(
+      env,
+      '/api/sync',
+      { pages: [{ id: 'p1', title: 'STALE', content: '', updatedAt: 100, modifiedAt: 100 }], deleted: [] },
+      cookie
+    )
+    const data = await res.json()
+    expect(data.pages.find((p) => p.id === 'p1').title).toBe('WINNER')
+  })
+
+  it('uses first-wins cookie parsing and rejects non-JSON Content-Type on mutations', async () => {
+    const env = createEnv()
+    const validCookie = await seedSession(env)
+    const me = await worker.fetch(
+      new Request(`${ORIGIN}/api/me`, {
+        headers: { cookie: `${validCookie}; be_session=${'b'.repeat(64)}` },
+      }),
+      env
+    )
+    expect((await me.json()).user?.id).toBe('u1')
+
+    const badCt = await worker.fetch(
+      new Request(`${ORIGIN}/api/sync`, {
+        method: 'POST',
+        headers: { origin: ORIGIN, cookie: validCookie, 'content-type': 'text/plain' },
+        body: JSON.stringify({ pages: [], deleted: [] }),
+      }),
+      env
+    )
+    expect(badCt.status).toBe(415)
   })
 })

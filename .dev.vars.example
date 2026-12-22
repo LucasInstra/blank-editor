@@ -21,7 +21,11 @@ GITHUB_CLIENT_SECRET=your_github_oauth_client_secret
 # BREVO_API_KEY=xkeysib-your-key
 # EMAIL_FROM=Padly <login@example.com>
 # EMAIL_FROM_NAME=Padly
+# EMAIL_CODE_SECRET=optional_random_pepper_for_otp_hashes
 
 # Optional, defaults to the request origin:
 # APP_URL=http://localhost:8787
+# GITHUB_REDIRECT_URI=http://localhost:8787/api/auth/github/callback
 # GOOGLE_REDIRECT_URI=http://localhost:8787/api/auth/google/callback
+# ALLOWED_ORIGINS=https://app.example.com
+# COOKIE_SECURE=false

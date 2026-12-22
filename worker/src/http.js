@@ -7,10 +7,18 @@ export class HttpError extends Error {
   }
 }
 
+export function applySecurityHeaders(headers) {
+  if (!headers.has('x-content-type-options')) headers.set('x-content-type-options', 'nosniff')
+  if (!headers.has('x-frame-options')) headers.set('x-frame-options', 'DENY')
+  if (!headers.has('referrer-policy')) headers.set('referrer-policy', 'no-referrer')
+  return headers
+}
+
 export function json(data, init = {}) {
   const headers = new Headers(init.headers || {})
   if (!headers.has('content-type')) headers.set('content-type', 'application/json; charset=utf-8')
   if (!headers.has('cache-control')) headers.set('cache-control', 'no-store')
+  applySecurityHeaders(headers)
   return new Response(JSON.stringify(data), {
     ...init,
     status: init.status ?? 200,
@@ -22,18 +30,19 @@ export function redirect(location, headers = new Headers()) {
   const next = headers instanceof Headers ? headers : new Headers(headers)
   next.set('location', location)
   next.set('cache-control', 'no-store')
+  applySecurityHeaders(next)
   return new Response(null, { status: 302, headers: next })
 }
 
 export function parseCookies(request) {
   const header = request.headers.get('cookie')
-  const cookies = {}
+  const cookies = Object.create(null)
   if (!header) return cookies
   for (const part of header.split(';')) {
     const index = part.indexOf('=')
     if (index < 0) continue
     const name = part.slice(0, index).trim()
-    if (!name) continue
+    if (!name || name in cookies) continue
     const raw = part.slice(index + 1).trim()
     try {
       cookies[name] = decodeURIComponent(raw)
@@ -61,6 +70,52 @@ export function getAppOrigin(request, env) {
   return configured || new URL(request.url).origin
 }
 
+export function getAllowedOrigins(request, env) {
+  const allowed = new Set([getAppOrigin(request, env), new URL(request.url).origin])
+  for (const item of String(env.ALLOWED_ORIGINS || '').split(',')) {
+    const trimmed = item.trim().replace(/\/+$/, '')
+    if (trimmed) allowed.add(trimmed)
+  }
+  return allowed
+}
+
+export function applyCorsHeaders(request, env, response) {
+  const origin = request.headers.get('origin')
+  if (!origin) return response
+  const requestOrigin = new URL(request.url).origin
+  if (origin === requestOrigin) return response
+  if (!getAllowedOrigins(request, env).has(origin)) return response
+  const headers = new Headers(response.headers)
+  headers.set('access-control-allow-origin', origin)
+  headers.set('access-control-allow-credentials', 'true')
+  const existingVary = headers.get('vary')
+  if (!existingVary) {
+    headers.set('vary', 'Origin')
+  } else if (!existingVary.toLowerCase().includes('origin')) {
+    headers.set('vary', `${existingVary}, Origin`)
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
+}
+
+export function handleCorsPreflight(request, env) {
+  const origin = request.headers.get('origin')
+  if (!origin || !getAllowedOrigins(request, env).has(origin)) {
+    throw new HttpError(403, 'Forbidden origin', 'forbidden_origin')
+  }
+  const headers = applySecurityHeaders(new Headers())
+  headers.set('access-control-allow-origin', origin)
+  headers.set('access-control-allow-credentials', 'true')
+  headers.set('access-control-allow-methods', 'GET, POST, DELETE, OPTIONS')
+  headers.set('access-control-allow-headers', 'Content-Type')
+  headers.set('access-control-max-age', '600')
+  headers.set('vary', 'Origin')
+  return new Response(null, { status: 204, headers })
+}
+
 export function isSecureRequest(request, env) {
   if (env.COOKIE_SECURE === 'true') return true
   if (env.COOKIE_SECURE === 'false') return false
@@ -69,19 +124,66 @@ export function isSecureRequest(request, env) {
 }
 
 export function assertSameOrigin(request, env) {
-  const origin = request.headers.get('origin')
-  if (!origin) return
-  const allowed = new Set([getAppOrigin(request, env), new URL(request.url).origin])
-  for (const item of String(env.ALLOWED_ORIGINS || '').split(',')) {
-    const trimmed = item.trim().replace(/\/+$/, '')
-    if (trimmed) allowed.add(trimmed)
+  const secFetchSite = request.headers.get('sec-fetch-site')
+  if (secFetchSite && secFetchSite.toLowerCase() === 'cross-site') {
+    throw new HttpError(403, 'Forbidden origin', 'forbidden_origin')
   }
-  if (!allowed.has(origin)) throw new HttpError(403, 'Forbidden origin', 'forbidden_origin')
+  const allowed = getAllowedOrigins(request, env)
+  const origin = request.headers.get('origin')
+  if (origin) {
+    if (!allowed.has(origin)) throw new HttpError(403, 'Forbidden origin', 'forbidden_origin')
+    return
+  }
+  const referer = request.headers.get('referer')
+  if (referer) {
+    let refOrigin = ''
+    try {
+      refOrigin = new URL(referer).origin
+    } catch {
+      throw new HttpError(403, 'Forbidden origin', 'forbidden_origin')
+    }
+    if (!allowed.has(refOrigin)) throw new HttpError(403, 'Forbidden origin', 'forbidden_origin')
+  }
 }
 
 export async function readJson(request, maxBytes) {
-  const text = await request.text()
-  if (text.length > maxBytes) throw new HttpError(413, 'Payload too large', 'payload_too_large')
+  const contentType = request.headers.get('content-type')
+  if (contentType && !contentType.toLowerCase().split(';')[0].trim().endsWith('/json')) {
+    throw new HttpError(415, 'Expected application/json content type', 'unsupported_media_type')
+  }
+
+  const contentLength = Number(request.headers.get('content-length'))
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    throw new HttpError(413, 'Payload too large', 'payload_too_large')
+  }
+
+  let text = ''
+  if (request.body && typeof request.body.getReader === 'function') {
+    const reader = request.body.getReader()
+    const decoder = new TextDecoder()
+    let totalBytes = 0
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        totalBytes += value.byteLength
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => {})
+          throw new HttpError(413, 'Payload too large', 'payload_too_large')
+        }
+        text += decoder.decode(value, { stream: true })
+      }
+      text += decoder.decode()
+    } finally {
+      reader.releaseLock()
+    }
+  } else {
+    text = await request.text()
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      throw new HttpError(413, 'Payload too large', 'payload_too_large')
+    }
+  }
+
   if (!text.trim()) throw new HttpError(400, 'Expected a JSON body', 'bad_request')
   try {
     const data = JSON.parse(text)
@@ -107,6 +209,44 @@ export async function sha256Hex(value) {
   let out = ''
   for (const byte of new Uint8Array(digest)) out += byte.toString(16).padStart(2, '0')
   return out
+}
+
+export async function pkceChallenge(verifier) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
+  const bytes = new Uint8Array(digest)
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+export function timingSafeEqualStr(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false
+  const enc = new TextEncoder()
+  const bufA = enc.encode(a)
+  const bufB = enc.encode(b)
+  if (bufA.byteLength !== bufB.byteLength) return false
+  if (typeof crypto.subtle?.timingSafeEqual === 'function') {
+    return crypto.subtle.timingSafeEqual(bufA, bufB)
+  }
+  let diff = 0
+  for (let i = 0; i < bufA.byteLength; i += 1) diff |= bufA[i] ^ bufB[i]
+  return diff === 0
+}
+
+export function fetchWithTimeout(url, init = {}, timeoutMs = 10_000) {
+  const signal =
+    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(timeoutMs)
+      : undefined
+  return fetch(url, signal ? { ...init, signal } : init)
+}
+
+export function getClientIp(request) {
+  const cf = request.headers.get('cf-connecting-ip')
+  if (cf) return cf.trim()
+  const xff = request.headers.get('x-forwarded-for')
+  if (xff) return xff.split(',')[0].trim()
+  return 'unknown'
 }
 
 export async function getCurrentUser(request, env) {

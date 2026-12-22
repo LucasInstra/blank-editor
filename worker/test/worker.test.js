@@ -6,7 +6,7 @@ import { onRequest as pagesApiHandler } from '../../functions/api/[[path]].js'
 import { createSqliteD1 } from './d1.sqlite.js'
 
 const APP_ORIGIN = 'http://localhost:5173'
-const SCHEMA = ['0001_init.sql', '0002_auth_methods.sql']
+const SCHEMA = ['0001_init.sql', '0002_auth_methods.sql', '0003_hardening_indexes.sql']
   .map((file) => readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'))
   .join('\n')
 
