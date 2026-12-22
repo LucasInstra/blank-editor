@@ -2,14 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { useStore } from '../../store/useStore'
 import {
-  countWordsFromPlainText,
   htmlHasRichFormatting,
   htmlToMarkdown,
   normalizePastedMarkdown,
   titleFromMarkdown,
+  unwrapWholeDocumentMarkdownFence,
 } from '../../lib/markdown'
 import { tokenizeMarkdown } from '../../lib/markdownSyntax'
 import {
+  findMarkdownLinkAt,
   getMarkdownFormatState,
   insertMarkdownLink,
   toggleBlockMarkdown,
@@ -39,10 +40,11 @@ import ImageEditorDialog from './ImageEditorDialog'
 import LinkDialog from './LinkDialog'
 import MarkdownToolbar from './MarkdownToolbar'
 
-export default function MarkdownEditor({ pageId, content }) {
+export default function MarkdownEditor({ pageId, content, syncVersion = 0 }) {
   const t = useT()
   const spellcheck = useStore((s) => s.spellcheck)
   const showFixedToolbar = useStore((s) => s.showFixedToolbar)
+  const externalContentVersion = useStore((s) => s.externalContentVersion)
   const updatePage = useStore((s) => s.updatePage)
   const savePageSnapshot = useStore((s) => s.savePageSnapshot)
   const undoModeSwitch = useStore((s) => s.undoModeSwitch)
@@ -59,11 +61,12 @@ export default function MarkdownEditor({ pageId, content }) {
   const [linkDialog, setLinkDialog] = useState(null)
   const [selectionPos, setSelectionPos] = useState({ start: 0, end: 0 })
   const fenceCleanupPageRef = useRef(null)
-  const images = useMemo(() => findMarkdownImages(content || ''), [content])
-  const highlightTokens = useMemo(() => tokenizeMarkdown(content || ''), [content])
+  const safeContent = content || ''
+  const images = useMemo(() => findMarkdownImages(safeContent), [safeContent])
+  const highlightTokens = useMemo(() => tokenizeMarkdown(safeContent), [safeContent])
   const formatState = useMemo(
-    () => getMarkdownFormatState(content || '', selectionPos.start, selectionPos.end),
-    [content, selectionPos]
+    () => getMarkdownFormatState(safeContent, selectionPos.start, selectionPos.end),
+    [safeContent, selectionPos]
   )
 
   const livePage = () => useStore.getState().pages.find((p) => p.id === pageId)
@@ -166,6 +169,17 @@ export default function MarkdownEditor({ pageId, content }) {
 
   const openLinkDialog = (start, end) => {
     const current = liveContent()
+    const existing = findMarkdownLinkAt(current, start, end)
+    if (existing) {
+      setLinkDialog({
+        start: existing.start,
+        end: existing.end,
+        selected: existing.text,
+        href: existing.href,
+        existing: true,
+      })
+      return
+    }
     setLinkDialog({
       start,
       end,
@@ -179,6 +193,21 @@ export default function MarkdownEditor({ pageId, content }) {
     const current = liveContent()
     const result = insertMarkdownLink(current, selectedStart, selectedEnd, text, href)
     applyEditResult(result, undefined, { start: selectedStart, end: selectedEnd })
+  }
+
+  const handleLinkRemove = () => {
+    if (!linkDialog || !linkDialog.existing) return
+    const current = liveContent()
+    const next = current.slice(0, linkDialog.start) + linkDialog.selected + current.slice(linkDialog.end)
+    applyEditResult(
+      {
+        value: next,
+        selectionStart: linkDialog.start,
+        selectionEnd: linkDialog.start + linkDialog.selected.length,
+      },
+      undefined,
+      { start: linkDialog.start, end: linkDialog.end }
+    )
   }
 
   const runCommand = (command) => {
@@ -260,23 +289,31 @@ export default function MarkdownEditor({ pageId, content }) {
     for (const file of files) {
       try {
         const src = await compressImageFileToDataUrl(file)
+        if (useStore.getState().activePageId !== pageId) return
         const alt = (file.name || 'image').replace(/\.[^.]+$/, '')
         parts.push(markdownImageSnippet(src, alt))
       } catch (err) {
         console.error('Image insert failed', err)
       }
     }
-    if (parts.length) insertAtCursor(parts.join('\n\n'), 'After image')
+    if (parts.length && useStore.getState().activePageId === pageId) {
+      insertAtCursor(parts.join('\n\n'), 'After image')
+    }
   }
 
   const handleChange = (e) => {
     const next = e.target.value
     const prev = liveContent()
     if (next !== prev) {
+      const inputType = e.nativeEvent?.inputType || ''
+      const isDiscrete =
+        inputType === 'deleteByCut' ||
+        inputType === 'insertFromPaste' ||
+        inputType === 'insertFromDrop'
       const caretAfter = e.target.selectionStart
       const diff = next.length - prev.length
       const prevCaret = Math.max(0, Math.min(prev.length, caretAfter - diff))
-      recordBeforeEdit(prev, { start: prevCaret, end: prevCaret }, true)
+      recordBeforeEdit(prev, { start: prevCaret, end: prevCaret }, !isDiscrete)
     }
     setSelectedWordCount(0)
     setSelectedCharacterCount(0)
@@ -294,8 +331,9 @@ export default function MarkdownEditor({ pageId, content }) {
       return
     }
     const selectedText = value.slice(selectionStart, selectionEnd)
-    setSelectedWordCount(countWordsFromPlainText(selectedText))
-    setSelectedCharacterCount(getPlainTextStats(selectedText).characterCount)
+    const stats = getPlainTextStats(selectedText)
+    setSelectedWordCount(stats.wordCount)
+    setSelectedCharacterCount(stats.characterCount)
   }
 
   const handleKeyDown = (e) => {
@@ -316,7 +354,7 @@ export default function MarkdownEditor({ pageId, content }) {
       if (start !== end) {
         // Indent/outdent every line touched by the selection instead of replacing it.
         e.preventDefault()
-        const selStart = current.lastIndexOf('\n', start - 1) + 1
+        const selStart = start === 0 ? 0 : current.lastIndexOf('\n', start - 1) + 1
         const nextBreak = current.indexOf('\n', end)
         const selEnd = nextBreak === -1 ? current.length : nextBreak
         const block = current.slice(selStart, selEnd)
@@ -336,7 +374,7 @@ export default function MarkdownEditor({ pageId, content }) {
         return
       }
       if (e.shiftKey) {
-        const lineStart = current.lastIndexOf('\n', start - 1) + 1
+        const lineStart = start === 0 ? 0 : current.lastIndexOf('\n', start - 1) + 1
         if (current.slice(lineStart, lineStart + 2) !== '  ') return
         e.preventDefault()
         const next = current.slice(0, lineStart) + current.slice(lineStart + 2)
@@ -468,14 +506,14 @@ export default function MarkdownEditor({ pageId, content }) {
     )
   }
 
-  const handleApplyImageEdit = (dataUrl) => {
+  const handleApplyImageEdit = (dataUrl, dims) => {
     const target = editingImage
     setEditingImage(null)
     if (!target || !dataUrl) return
     const current = liveContent()
     const match = resolveImageTarget(current, target)
     if (!match) return
-    const next = replaceMarkdownImage(current, match, dataUrl, target.alt)
+    const next = replaceMarkdownImage(current, match, dataUrl, target.alt, dims)
     if (next !== current) {
       recordPageHistory(pageId, { markdown: current, markdownSelection: currentSelection() })
       persist(next, { snapshotLabel: 'After image edit' })
@@ -498,16 +536,17 @@ export default function MarkdownEditor({ pageId, content }) {
 
   useEffect(() => {
     lastContentRef.current = content || ''
-  }, [pageId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pageId, syncVersion, externalContentVersion]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Clean up notes saved with an accidental whole-document ```markdown fence.
+  // Clean up notes saved with an accidental whole-document ```markdown fence
+  // without mutating CRLF-only documents on mount.
   useEffect(() => {
     if (fenceCleanupPageRef.current === pageId) return
     fenceCleanupPageRef.current = pageId
     const current = liveContent()
-    const normalized = normalizePastedMarkdown(current)
-    if (normalized !== current) {
-      persist(normalized, { snapshotLabel: 'Removed Markdown code fence' })
+    const unwrapped = unwrapWholeDocumentMarkdownFence(current.replace(/\r\n?/g, '\n'))
+    if (unwrapped !== null && unwrapped !== current) {
+      persist(unwrapped, { snapshotLabel: 'Removed Markdown code fence' })
     }
   }, [pageId]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -523,7 +562,6 @@ export default function MarkdownEditor({ pageId, content }) {
       escapeUnregisterRef.current = null
       breakPageHistoryGroup(pageId)
       if (idleTimerRef.current) {
-        // Flush a pending auto snapshot when switching pages or leaving the editor.
         clearTimeout(idleTimerRef.current)
         idleTimerRef.current = null
         if (useStore.getState().pages.some((p) => p.id === pageId)) {
@@ -543,14 +581,14 @@ export default function MarkdownEditor({ pageId, content }) {
           className="mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900/60"
         >
           <span className="px-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            Images
+            {t('image.embeddedList')}
           </span>
           {images.map((img, index) => (
             <button
               key={`${img.start}-${index}`}
               type="button"
-              aria-label={`Edit image${img.alt ? `: ${img.alt}` : ''}`}
-              title={`Edit image${img.alt ? `: ${img.alt}` : ''}`}
+              aria-label={`${t('image.edit')}${img.alt ? `: ${img.alt}` : ''}`}
+              title={`${t('image.edit')}${img.alt ? `: ${img.alt}` : ''}`}
               onClick={() => setEditingImage(img)}
               className="group relative h-16 w-16 overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800"
             >
@@ -575,16 +613,16 @@ export default function MarkdownEditor({ pageId, content }) {
               </span>
             ))
           ) : (
-            <span className="text-zinc-300 dark:text-zinc-600">
+            <span className="text-zinc-400 dark:text-zinc-500">
               {t('editor.placeholderMarkdown')}
             </span>
           )}
-          {content?.endsWith('\n') ? <br /> : null}
+          {safeContent.endsWith('\n') ? <br /> : null}
         </pre>
         <textarea
           ref={textareaRef}
           data-testid="markdown-source"
-          value={content}
+          value={safeContent}
           title={t('editor.editorSourceTitle')}
           onChange={handleChange}
           onPaste={handlePaste}
@@ -619,6 +657,7 @@ export default function MarkdownEditor({ pageId, content }) {
             href: linkDialog.href,
             existing: linkDialog.existing,
             onApply: handleLinkApply,
+            onRemove: handleLinkRemove,
           }}
           onClose={() => setLinkDialog(null)}
         />

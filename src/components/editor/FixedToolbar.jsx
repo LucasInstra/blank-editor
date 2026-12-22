@@ -1,71 +1,26 @@
-import {
-  Code,
-  Heading1,
-  Heading2,
-  Heading3,
-  Link2,
-  List,
-  ListOrdered,
-  TextQuote,
-} from 'lucide-react'
 import { useEditorState } from '@tiptap/react'
-import clsx from 'clsx'
-import { tip } from './toolbarTips'
-import { useT } from '../../lib/i18n'
+import FormattingToolbarBase from './FormattingToolbarBase'
 
-function ToolButton({ onClick, active, title, children, testId }) {
-  return (
-    <button
-      type="button"
-      data-testid={testId}
-      aria-label={title}
-      title={title}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-      className={clsx(
-        'flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-sm text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 md:px-2.5',
-        active && 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
-      )}
-    >
-      {children}
-    </button>
-  )
-}
-
-function Group({ children }) {
-  return <div className="flex items-center gap-0.5">{children}</div>
-}
-
-function Divider() {
-  return (
-    <div
-      className="mx-1 h-5 w-px shrink-0 bg-zinc-200 md:mx-1.5 dark:bg-zinc-600"
-      aria-hidden
-    />
-  )
+const EMPTY_STATE = {
+  bold: false,
+  italic: false,
+  underline: false,
+  strike: false,
+  code: false,
+  link: false,
+  h1: false,
+  h2: false,
+  h3: false,
+  bulletList: false,
+  orderedList: false,
+  blockquote: false,
 }
 
 export default function FixedToolbar({ editor }) {
-  const t = useT()
   const state = useEditorState({
     editor,
     selector: ({ editor: ed }) => {
-      if (!ed) {
-        return {
-          bold: false,
-          italic: false,
-          underline: false,
-          strike: false,
-          code: false,
-          link: false,
-          h1: false,
-          h2: false,
-          h3: false,
-          bulletList: false,
-          orderedList: false,
-          blockquote: false,
-        }
-      }
+      if (!ed) return EMPTY_STATE
       return {
         bold: ed.isActive('bold'),
         italic: ed.isActive('italic'),
@@ -85,127 +40,48 @@ export default function FixedToolbar({ editor }) {
 
   if (!editor) return null
 
-  const openLinkDialog = () => {
-    window.dispatchEvent(new CustomEvent('blank:edit-link'))
+  const onCommand = (command) => {
+    switch (command) {
+      case 'bold':
+        editor.chain().focus().toggleBold().run()
+        break
+      case 'italic':
+        editor.chain().focus().toggleItalic().run()
+        break
+      case 'underline':
+        editor.chain().focus().toggleUnderline().run()
+        break
+      case 'strike':
+        editor.chain().focus().toggleStrike().run()
+        break
+      case 'code':
+        editor.chain().focus().toggleCode().run()
+        break
+      case 'link':
+        window.dispatchEvent(new CustomEvent('blank:edit-link'))
+        break
+      case 'h1':
+        editor.chain().focus().toggleHeading({ level: 1 }).run()
+        break
+      case 'h2':
+        editor.chain().focus().toggleHeading({ level: 2 }).run()
+        break
+      case 'h3':
+        editor.chain().focus().toggleHeading({ level: 3 }).run()
+        break
+      case 'orderedList':
+        editor.chain().focus().toggleOrderedList().run()
+        break
+      case 'bulletList':
+        editor.chain().focus().toggleBulletList().run()
+        break
+      case 'blockquote':
+        editor.chain().focus().toggleBlockquote().run()
+        break
+      default:
+        break
+    }
   }
 
-  return (
-    <div
-      data-export-hide="true"
-      data-testid="formatting-toolbar"
-      role="toolbar"
-      aria-label={t('editor.fixedToolbar.formatting')}
-      style={{ left: 'calc(50% + var(--editor-shift, 0px))' }}
-      className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-nowrap items-center gap-0.5 overflow-x-auto overscroll-x-contain rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-black shadow-[0_4px_20px_rgba(0,0,0,0.08)] md:bottom-4 md:gap-1 md:px-3 md:py-2 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:shadow-[0_4px_20px_rgba(0,0,0,0.35)]"
-    >
-      <Group>
-        <ToolButton
-          testId="format-bold"
-          title={tip(t('editor.fixedToolbar.bold'), '⌘B', 'Ctrl+B')}
-          active={state?.bold}
-          onClick={() => editor.chain().focus().toggleBold().run()}
-        >
-          <strong className="font-bold">B</strong>
-        </ToolButton>
-        <ToolButton
-          testId="format-italic"
-          title={tip(t('editor.fixedToolbar.italic'), '⌘I', 'Ctrl+I')}
-          active={state?.italic}
-          onClick={() => editor.chain().focus().toggleItalic().run()}
-        >
-          <em className="italic">I</em>
-        </ToolButton>
-        <ToolButton
-          testId="format-underline"
-          title={tip(t('editor.fixedToolbar.underline'), '⌘U', 'Ctrl+U')}
-          active={state?.underline}
-          onClick={() => editor.chain().focus().toggleUnderline().run()}
-        >
-          <u>U</u>
-        </ToolButton>
-        <ToolButton
-          testId="format-strike"
-          title={tip(t('editor.fixedToolbar.strike'), '⌘⇧X', 'Ctrl+Shift+X')}
-          active={state?.strike}
-          onClick={() => editor.chain().focus().toggleStrike().run()}
-        >
-          <s>S</s>
-        </ToolButton>
-        <ToolButton
-          testId="format-code"
-          title={tip(t('editor.fixedToolbar.code'), '⌘E', 'Ctrl+E')}
-          active={state?.code}
-          onClick={() => editor.chain().focus().toggleCode().run()}
-        >
-          <Code size={16} />
-        </ToolButton>
-        <ToolButton
-          testId="format-link"
-          title={tip(t('editor.fixedToolbar.link'), '⌘⇧U', 'Ctrl+Shift+U')}
-          active={state?.link}
-          onClick={openLinkDialog}
-        >
-          <Link2 size={16} />
-        </ToolButton>
-      </Group>
-
-      <Divider />
-
-      <Group>
-        <ToolButton
-          testId="format-heading"
-          title={tip(t('editor.fixedToolbar.h1'), '⌘⌥1', 'Ctrl+Alt+1')}
-          active={state?.h1}
-          onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-        >
-          <Heading1 size={16} />
-        </ToolButton>
-        <ToolButton
-          testId="format-heading-2"
-          title={tip(t('editor.fixedToolbar.h2'), '⌘⌥2', 'Ctrl+Alt+2')}
-          active={state?.h2}
-          onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-        >
-          <Heading2 size={16} />
-        </ToolButton>
-        <ToolButton
-          testId="format-heading-3"
-          title={tip(t('editor.fixedToolbar.h3'), '⌘⌥3', 'Ctrl+Alt+3')}
-          active={state?.h3}
-          onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-        >
-          <Heading3 size={16} />
-        </ToolButton>
-      </Group>
-
-      <Divider />
-
-      <Group>
-        <ToolButton
-          testId="format-ordered-list"
-          title={tip(t('editor.fixedToolbar.ordered'), '⌘⇧7', 'Ctrl+Shift+7')}
-          active={state?.orderedList}
-          onClick={() => editor.chain().focus().toggleOrderedList().run()}
-        >
-          <ListOrdered size={16} />
-        </ToolButton>
-        <ToolButton
-          testId="format-bullet-list"
-          title={tip(t('editor.fixedToolbar.bullet'), '⌘⇧8', 'Ctrl+Shift+8')}
-          active={state?.bulletList}
-          onClick={() => editor.chain().focus().toggleBulletList().run()}
-        >
-          <List size={16} />
-        </ToolButton>
-        <ToolButton
-          testId="format-blockquote"
-          title={tip(t('editor.fixedToolbar.quote'), '⌘⇧9', 'Ctrl+Shift+9')}
-          active={state?.blockquote}
-          onClick={() => editor.chain().focus().toggleBlockquote().run()}
-        >
-          <TextQuote size={16} />
-        </ToolButton>
-      </Group>
-    </div>
-  )
+  return <FormattingToolbarBase state={state} onCommand={onCommand} />
 }

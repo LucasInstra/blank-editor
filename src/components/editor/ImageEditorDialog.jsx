@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import clsx from 'clsx'
 import { useModalFocus } from '../../lib/useModalFocus'
+import { useT } from '../../lib/i18n'
 import {
   ADJUSTMENT_CONTROLS,
   DEFAULT_ADJUSTMENTS,
@@ -37,7 +38,8 @@ import {
 const controlButton =
   'flex h-9 min-w-9 items-center justify-center rounded-md border px-2 text-zinc-600 transition-colors hover:bg-zinc-50 hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:min-w-8 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50'
 const controlBorder = 'border-zinc-200 dark:border-zinc-700'
-const activeBorder = 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/60 dark:bg-blue-500/10 dark:text-blue-300'
+const activeBorder =
+  'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/60 dark:bg-blue-500/10 dark:text-blue-300'
 
 const CROP_HANDLES = [
   { id: 'nw', className: 'left-0 top-0 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize' },
@@ -61,6 +63,7 @@ function clampDimension(value) {
 }
 
 export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, onClose }) {
+  const t = useT()
   const [image, setImage] = useState(null)
   const [loadState, setLoadState] = useState('loading')
   const [error, setError] = useState('')
@@ -71,6 +74,8 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
   const [crop, setCropState] = useState(DEFAULT_CROP)
   const [width, setWidth] = useState(1)
   const [height, setHeight] = useState(1)
+  const [widthDraft, setWidthDraft] = useState('1')
+  const [heightDraft, setHeightDraft] = useState('1')
   const [locked, setLocked] = useState(true)
   const [applying, setApplying] = useState(false)
   const canvasRef = useRef(null)
@@ -78,6 +83,13 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
   const dragRef = useRef(null)
   const cropRef = useRef(DEFAULT_CROP)
   const dialogRef = useModalFocus(onClose)
+
+  const setDimensions = (w, h) => {
+    setWidth(w)
+    setHeight(h)
+    setWidthDraft(String(w))
+    setHeightDraft(String(h))
+  }
 
   const setCrop = (next) => {
     const normalized = normalizeCrop(next)
@@ -93,46 +105,43 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
         if (cancelled) return
         const dims = initialOutputDimensions(loaded)
         setImage(loaded)
-        setWidth(dims.width)
-        setHeight(dims.height)
+        setDimensions(dims.width, dims.height)
         setLoadState('ready')
       })
       .catch(() => {
         if (cancelled) return
         setLoadState('error')
-        setError(
-          'This image cannot be edited. It may be unavailable or loaded from another site without CORS permission.'
-        )
+        setError(t('image.loadError'))
       })
     return () => {
       cancelled = true
     }
-  }, [src])
+  }, [src, t])
 
+  // Throttle preview canvas redraws to animation frames so rapid slider drags stay smooth.
   useEffect(() => {
     if (!image || !canvasRef.current) return undefined
     let cancelled = false
-    try {
-      renderImagePreview(canvasRef.current, image, {
-        rotation,
-        flipX,
-        flipY,
-        adjustments,
-        maxEdge: 1100,
-      })
-    } catch (err) {
-      console.error('Image preview failed', err)
-      queueMicrotask(() => {
-        if (cancelled) return
-        setError(
-          'This image cannot be edited because its pixels are not accessible from this browser.'
-        )
-      })
-    }
+    const frame = requestAnimationFrame(() => {
+      if (cancelled || !canvasRef.current) return
+      try {
+        renderImagePreview(canvasRef.current, image, {
+          rotation,
+          flipX,
+          flipY,
+          adjustments,
+          maxEdge: 1100,
+        })
+      } catch (err) {
+        console.error('Image preview failed', err)
+        if (!cancelled) setError(t('image.loadError'))
+      }
+    })
     return () => {
       cancelled = true
+      cancelAnimationFrame(frame)
     }
-  }, [image, rotation, flipX, flipY, adjustments])
+  }, [image, rotation, flipX, flipY, adjustments, t])
 
   const natural = image
     ? { width: image.naturalWidth || image.width, height: image.naturalHeight || image.height }
@@ -144,14 +153,17 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
   const syncOutputToCrop = (nextCrop, orientedDims = oriented) => {
     const rect = cropPixelRect(nextCrop, orientedDims.width, orientedDims.height)
     const fit = fitDimensions(rect.width, rect.height, MAX_OUTPUT_EDGE)
-    setWidth(fit.width)
-    setHeight(fit.height)
+    setDimensions(fit.width, fit.height)
   }
 
   const handleRotate = (clockwise) => {
     if (!image) return
     const direction = clockwise ? 'cw' : 'ccw'
-    const nextRotation = (rotation + (clockwise ? 90 : 270)) % 360
+    // Because drawTransformed applies flip outside rotate (F * R), rotating the
+    // displayed image clockwise when mirrored on a single axis corresponds to R(-90).
+    const mirrored = flipX !== flipY
+    const step = clockwise ? (mirrored ? 270 : 90) : mirrored ? 90 : 270
+    const nextRotation = (rotation + step) % 360
     const nextOriented = rotateDimensions(natural.width, natural.height, nextRotation)
     const nextCrop = rotateCrop(cropRef.current, direction)
     setRotation(nextRotation)
@@ -181,19 +193,43 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
     setError('')
   }
 
-  const updateWidth = (raw) => {
-    const next = clampDimension(raw)
-    setWidth(next)
+  const commitWidth = (raw) => {
+    if (!String(raw).trim()) {
+      setWidthDraft(String(width))
+      return
+    }
+    let nextW = clampDimension(raw)
     if (locked) {
-      setHeight(clampDimension(next / cropAspect))
+      let nextH = Math.round(nextW / cropAspect)
+      if (nextH > MAX_OUTPUT_EDGE) {
+        nextH = MAX_OUTPUT_EDGE
+        nextW = clampDimension(nextH * cropAspect)
+      } else if (nextH < 1) {
+        nextH = 1
+      }
+      setDimensions(nextW, nextH)
+    } else {
+      setDimensions(nextW, height)
     }
   }
 
-  const updateHeight = (raw) => {
-    const next = clampDimension(raw)
-    setHeight(next)
+  const commitHeight = (raw) => {
+    if (!String(raw).trim()) {
+      setHeightDraft(String(height))
+      return
+    }
+    let nextH = clampDimension(raw)
     if (locked) {
-      setWidth(clampDimension(next * cropAspect))
+      let nextW = Math.round(nextH * cropAspect)
+      if (nextW > MAX_OUTPUT_EDGE) {
+        nextW = MAX_OUTPUT_EDGE
+        nextH = clampDimension(nextW / cropAspect)
+      } else if (nextW < 1) {
+        nextW = 1
+      }
+      setDimensions(nextW, nextH)
+    } else {
+      setDimensions(width, nextH)
     }
   }
 
@@ -243,6 +279,12 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
     if (!drag) return
     const point = pointFromEvent(event)
     if (!point) return
+    const deltaX = Math.abs(point.x - drag.startPoint.x)
+    const deltaY = Math.abs(point.y - drag.startPoint.y)
+    if (!drag.moved) {
+      if (deltaX <= 0.005 && deltaY <= 0.005) return
+      drag.moved = true
+    }
     const start = drag.startCrop
     let next
     if (drag.mode === 'move') {
@@ -279,20 +321,14 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
       if (handle.includes('s')) bottom = clamp(bottom + dy, top + MIN_CROP, 1)
       next = { x: left, y: top, width: right - left, height: bottom - top }
     }
-    if (
-      Math.abs(point.x - drag.startPoint.x) > 0.005 ||
-      Math.abs(point.y - drag.startPoint.y) > 0.005
-    ) {
-      drag.moved = true
-    }
     setCrop(next)
   }
 
   const handlePointerUp = () => {
     const drag = dragRef.current
     dragRef.current = null
-    if (!drag) return
-    if ((drag.mode === 'new' && !drag.moved) || drag.mode === 'move') return
+    if (!drag || !drag.moved) return
+    if (drag.mode === 'move') return
     syncOutputToCrop(cropRef.current)
   }
 
@@ -313,9 +349,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
       onApply?.(result.dataUrl, { width: result.width, height: result.height })
     } catch (err) {
       console.error('Image edit failed', err)
-      setError(
-        'Could not process this image. It may be loaded from another site without permission.'
-      )
+      setError(t('image.loadError'))
       setApplying(false)
     }
   }
@@ -325,11 +359,11 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
       className="fixed inset-0 z-[110] flex items-center justify-center p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Edit image"
+      aria-label={t('image.editorTitle')}
     >
       <button
         type="button"
-        aria-label="Close image editor"
+        aria-label={t('confirm.closeDialog')}
         className="absolute inset-0 bg-zinc-950/45 backdrop-blur-[1px] dark:bg-black/65"
         onClick={onClose}
       />
@@ -341,16 +375,16 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-100 px-3 py-2.5 sm:px-5 sm:py-3.5 dark:border-zinc-800">
           <div className="min-w-0">
             <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-50">
-              Edit image
+              {t('image.editorTitle')}
             </h2>
             {alt?.trim() && (
-              <p className="truncate text-xs text-zinc-400 dark:text-zinc-500">{alt}</p>
+              <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">{alt}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close image editor"
+            aria-label={t('confirm.closeDialog')}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 sm:h-8 sm:w-8 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
           >
             <X size={17} />
@@ -360,21 +394,21 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
         {loadState === 'error' ? (
           <div className="flex flex-col items-center justify-center gap-4 px-6 py-14 text-center">
             <p className="max-w-sm text-sm text-zinc-500 dark:text-zinc-400">
-              {error || 'This image cannot be edited.'}
+              {error || t('image.loadError')}
             </p>
             <button
               type="button"
               onClick={onClose}
               className="rounded-md border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
-              Close
+              {t('common.close')}
             </button>
           </div>
         ) : (
           <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto overscroll-contain md:grid-cols-[minmax(0,1fr)_270px] md:overflow-hidden">
-            <div className="flex min-h-[160px] shrink-0 items-center justify-center bg-zinc-100 p-3 sm:min-h-[220px] sm:p-4 md:min-h-[260px] md:max-h-[70vh] md:overflow-auto">
+            <div className="flex min-h-[160px] shrink-0 items-center justify-center bg-zinc-100 p-3 sm:min-h-[220px] sm:p-4 md:min-h-[260px] md:max-h-[70vh] md:overflow-auto dark:bg-zinc-950/60">
               {loadState === 'loading' || !image ? (
-                <div className="text-sm text-zinc-400 dark:text-zinc-500">Loading image…</div>
+                <div className="text-sm text-zinc-500 dark:text-zinc-400">{t('app.loading')}</div>
               ) : (
                 <div
                   ref={previewRef}
@@ -385,7 +419,10 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                   onPointerUp={handlePointerUp}
                   onPointerCancel={handlePointerUp}
                 >
-                  <canvas ref={canvasRef} className="block max-h-[40vh] max-w-full rounded-lg sm:max-h-[46vh] md:max-h-[54vh]" />
+                  <canvas
+                    ref={canvasRef}
+                    className="block max-h-[40vh] max-w-full rounded-lg sm:max-h-[46vh] md:max-h-[54vh]"
+                  />
                   <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-lg">
                     <div
                       className="absolute"
@@ -425,14 +462,14 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
 
             <div className="flex min-h-0 flex-col gap-4 border-t border-zinc-100 p-3 sm:p-4 md:overflow-y-auto md:border-t-0 md:border-l dark:border-zinc-800">
               <section>
-                <div className="mb-2 text-[11px] font-semibold tracking-wide text-zinc-400 uppercase dark:text-zinc-500">
+                <div className="mb-2 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
                   Transform
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
-                    aria-label="Rotate left"
-                    title="Rotate left"
+                    aria-label={t('image.rotateLeft')}
+                    title={t('image.rotateLeft')}
                     onClick={() => handleRotate(false)}
                     className={clsx(controlButton, controlBorder)}
                   >
@@ -440,8 +477,8 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                   </button>
                   <button
                     type="button"
-                    aria-label="Rotate right"
-                    title="Rotate right"
+                    aria-label={t('image.rotateRight')}
+                    title={t('image.rotateRight')}
                     onClick={() => handleRotate(true)}
                     className={clsx(controlButton, controlBorder)}
                   >
@@ -449,8 +486,8 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                   </button>
                   <button
                     type="button"
-                    aria-label="Flip horizontal"
-                    title="Flip horizontal"
+                    aria-label={t('image.flipHorizontal')}
+                    title={t('image.flipHorizontal')}
                     aria-pressed={flipX}
                     onClick={() => handleFlip('x')}
                     className={clsx(controlButton, flipX ? activeBorder : controlBorder)}
@@ -459,8 +496,8 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                   </button>
                   <button
                     type="button"
-                    aria-label="Flip vertical"
-                    title="Flip vertical"
+                    aria-label={t('image.flipVertical')}
+                    title={t('image.flipVertical')}
                     aria-pressed={flipY}
                     onClick={() => handleFlip('y')}
                     className={clsx(controlButton, flipY ? activeBorder : controlBorder)}
@@ -469,8 +506,8 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                   </button>
                   <button
                     type="button"
-                    aria-label="Reset crop"
-                    title="Reset crop"
+                    aria-label={t('image.clearCrop')}
+                    title={t('image.clearCrop')}
                     onClick={resetCrop}
                     className={clsx(controlButton, controlBorder)}
                   >
@@ -480,8 +517,8 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
               </section>
 
               <section>
-                <div className="mb-2 text-[11px] font-semibold tracking-wide text-zinc-400 uppercase dark:text-zinc-500">
-                  Size
+                <div className="mb-2 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
+                  {t('image.dimensions')}
                 </div>
                 <div className="flex items-center gap-2">
                   <label className="min-w-0 flex-1">
@@ -491,15 +528,22 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                       aria-label="Width"
                       min={1}
                       max={MAX_OUTPUT_EDGE}
-                      value={width}
-                      onChange={(event) => updateWidth(event.target.value)}
+                      value={widthDraft}
+                      onChange={(event) => {
+                        const raw = event.target.value
+                        setWidthDraft(raw)
+                        if (raw.trim() && Number.isFinite(Number(raw)) && Number(raw) > 0) {
+                          commitWidth(raw)
+                        }
+                      }}
+                      onBlur={(event) => commitWidth(event.target.value)}
                       className="w-full rounded-md border border-zinc-200 bg-white px-2 py-2 text-base text-zinc-900 outline-none focus:border-zinc-400 sm:py-1.5 sm:text-sm dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-100"
                     />
                   </label>
                   <button
                     type="button"
-                    aria-label={locked ? 'Unlock aspect ratio' : 'Lock aspect ratio'}
-                    title={locked ? 'Unlock aspect ratio' : 'Lock aspect ratio'}
+                    aria-label={t('image.lockRatio')}
+                    title={t('image.lockRatio')}
                     aria-pressed={locked}
                     onClick={() => setLocked((value) => !value)}
                     className={clsx(controlButton, locked ? activeBorder : controlBorder, 'px-2')}
@@ -513,19 +557,26 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                       aria-label="Height"
                       min={1}
                       max={MAX_OUTPUT_EDGE}
-                      value={height}
-                      onChange={(event) => updateHeight(event.target.value)}
+                      value={heightDraft}
+                      onChange={(event) => {
+                        const raw = event.target.value
+                        setHeightDraft(raw)
+                        if (raw.trim() && Number.isFinite(Number(raw)) && Number(raw) > 0) {
+                          commitHeight(raw)
+                        }
+                      }}
+                      onBlur={(event) => commitHeight(event.target.value)}
                       className="w-full rounded-md border border-zinc-200 bg-white px-2 py-2 text-base text-zinc-900 outline-none focus:border-zinc-400 sm:py-1.5 sm:text-sm dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-100"
                     />
                   </label>
                 </div>
-                <p className="mt-1.5 text-[11px] text-zinc-400 dark:text-zinc-500">
-                  Drag the frame on the preview to crop.
+                <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {t('image.cropHint')}
                 </p>
               </section>
 
               <section>
-                <div className="mb-2 text-[11px] font-semibold tracking-wide text-zinc-400 uppercase dark:text-zinc-500">
+                <div className="mb-2 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
                   Filters
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -552,7 +603,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
               </section>
 
               <section className="space-y-2.5">
-                <div className="text-[11px] font-semibold tracking-wide text-zinc-400 uppercase dark:text-zinc-500">
+                <div className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
                   Adjust
                 </div>
                 {ADJUSTMENT_CONTROLS.map((control) => {
@@ -599,7 +650,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                 className="flex items-center gap-1.5 rounded-md px-2 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50 sm:py-1.5 dark:text-red-400 dark:hover:bg-red-950/30"
               >
                 <Trash2 size={14} />
-                Remove
+                {t('link.remove')}
               </button>
             )}
             {loadState === 'ready' && (
@@ -609,7 +660,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
                 disabled={applying}
                 className="rounded-md px-2 py-2 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 sm:py-1.5 dark:text-zinc-300 dark:hover:bg-zinc-800"
               >
-                Reset all
+                {t('image.reset')}
               </button>
             )}
           </div>
@@ -619,7 +670,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
               onClick={onClose}
               className="rounded-md border border-zinc-200 px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100 sm:py-1.5 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -628,7 +679,7 @@ export default function ImageEditorDialog({ src, alt = '', onApply, onRemove, on
               className="flex items-center gap-1.5 rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 sm:py-1.5 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
             >
               <Check size={15} />
-              {applying ? 'Applying…' : 'Apply'}
+              {applying ? t('image.applying') : t('image.apply')}
             </button>
           </div>
         </div>

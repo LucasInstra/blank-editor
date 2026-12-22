@@ -216,11 +216,23 @@ function drawTransformed(ctx, source, sourceW, sourceH, targetW, targetH, option
   const scaleY = targetH / oriented.height
   ctx.save()
   ctx.translate(targetW / 2, targetH / 2)
-  ctx.scale(options.flipX ? -1 : 1, options.flipY ? -1 : 1)
+  // Scale in target (oriented) axes before rotating so 90/270 deg never swaps scaleX/scaleY.
+  ctx.scale(scaleX * (options.flipX ? -1 : 1), scaleY * (options.flipY ? -1 : 1))
   ctx.rotate((rotation * Math.PI) / 180)
-  ctx.scale(scaleX, scaleY)
   ctx.drawImage(source, -sourceW / 2, -sourceH / 2, sourceW, sourceH)
   ctx.restore()
+}
+
+function hasTransparency(ctx, width, height) {
+  try {
+    const data = ctx.getImageData(0, 0, width, height).data
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] < 255) return true
+    }
+  } catch {
+    return false
+  }
+  return false
 }
 
 function canvasToBlob(canvas, type, quality) {
@@ -250,8 +262,8 @@ export function loadImageForEditing(src) {
     }
     const image = new Image()
     image.decoding = 'async'
-    // Remote images must opt into CORS so the canvas can be read back.
-    if (/^https?:\/\//i.test(String(src))) image.crossOrigin = 'anonymous'
+    // Remote and protocol-relative images must opt into CORS so canvas pixels can be read.
+    if (/^(https?:)?\/\//i.test(String(src))) image.crossOrigin = 'anonymous'
     let settled = false
     image.onload = () => {
       if (settled) return
@@ -301,7 +313,7 @@ export function renderImagePreview(
 
 /**
  * Render the final edited image: orient, crop, resize, apply adjustments and
- * encode as WebP (with JPEG fallback) data URL.
+ * encode as WebP (with alpha-safe PNG or white-matted JPEG fallback) data URL.
  */
 export async function renderEditedImage(
   image,
@@ -332,41 +344,58 @@ export async function renderEditedImage(
   )
 
   const orientedCanvas = createCanvas(oriented.width, oriented.height)
-  const orientedCtx = getContext(orientedCanvas)
-  drawTransformed(
-    orientedCtx,
-    image,
-    natural.width,
-    natural.height,
-    oriented.width,
-    oriented.height,
-    { rotation: normalizedRotation, flipX, flipY }
-  )
-
   const canvas = createCanvas(outWidth, outHeight)
-  const ctx = getContext(canvas)
-  ctx.drawImage(
-    orientedCanvas,
-    rect.x,
-    rect.y,
-    rect.width,
-    rect.height,
-    0,
-    0,
-    outWidth,
-    outHeight
-  )
+  try {
+    const orientedCtx = getContext(orientedCanvas)
+    drawTransformed(
+      orientedCtx,
+      image,
+      natural.width,
+      natural.height,
+      oriented.width,
+      oriented.height,
+      { rotation: normalizedRotation, flipX, flipY }
+    )
 
-  if (typeof ctx.getImageData === 'function') {
-    const imageData = ctx.getImageData(0, 0, outWidth, outHeight)
-    applyImageAdjustments(imageData, adjustments)
-    ctx.putImageData(imageData, 0, 0)
+    const ctx = getContext(canvas)
+    ctx.drawImage(
+      orientedCanvas,
+      rect.x,
+      rect.y,
+      rect.width,
+      rect.height,
+      0,
+      0,
+      outWidth,
+      outHeight
+    )
+
+    if (typeof ctx.getImageData === 'function') {
+      const imageData = ctx.getImageData(0, 0, outWidth, outHeight)
+      applyImageAdjustments(imageData, adjustments)
+      ctx.putImageData(imageData, 0, 0)
+    }
+
+    let blob = await canvasToBlob(canvas, 'image/webp', 0.86)
+    if (!blob || blob.size === 0 || blob.type !== 'image/webp') {
+      if (hasTransparency(ctx, outWidth, outHeight)) {
+        blob = await canvasToBlob(canvas, 'image/png')
+      } else {
+        ctx.globalCompositeOperation = 'destination-over'
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(0, 0, outWidth, outHeight)
+        ctx.globalCompositeOperation = 'source-over'
+        blob = await canvasToBlob(canvas, 'image/jpeg', 0.86)
+      }
+    }
+    const dataUrl = blob ? await blobToDataUrl(blob) : canvas.toDataURL('image/jpeg', 0.86)
+    return { dataUrl, width: outWidth, height: outHeight }
+  } finally {
+    orientedCanvas.width = 0
+    orientedCanvas.height = 0
+    canvas.width = 0
+    canvas.height = 0
   }
-
-  let blob = await canvasToBlob(canvas, 'image/webp', 0.86)
-  if (!blob || blob.size === 0) blob = await canvasToBlob(canvas, 'image/jpeg', 0.86)
-  const dataUrl = blob ? await blobToDataUrl(blob) : canvas.toDataURL('image/jpeg', 0.86)
-  return { dataUrl, width: outWidth, height: outHeight }
 }
 
 /** Initial output dimensions for a loaded image, capped to MAX_OUTPUT_EDGE. */

@@ -72,4 +72,12 @@ describe('markdown links and state', () => {
     const list = getMarkdownFormatState('- item', 2, 2)
     expect(list.bulletList).toBe(true)
   })
+
+  it('handles leading newline at offset 0 and ignores images in link detection', () => {
+    const headed = toggleBlockMarkdown('\nhello world', 0, 0, 'heading', 1)
+    expect(headed.value).toBe('# \nhello world')
+    const imgState = getMarkdownFormatState('![alt](https://example.com/a.png)', 4, 4)
+    expect(imgState.link).toBe(false)
+    expect(normalizeLinkUrl('javascript:alert(1)')).toBe('')
+  })
 })

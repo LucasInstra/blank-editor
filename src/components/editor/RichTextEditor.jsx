@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import { useStore } from '../../store/useStore'
 import { editorExtensions } from './extensions'
-import { countWordsFromPlainText, titleFromMarkdown } from '../../lib/markdown'
+import { titleFromMarkdown } from '../../lib/markdown'
 import { getPlainTextStats } from '../../lib/wordStats'
 import { LARGE_EDIT_CHARS, SNAPSHOT_IDLE_MS } from '../../lib/pageHistory'
 import { filterSlashCommands, getSlashState } from '../../lib/slashCommands'
@@ -23,6 +23,7 @@ import ImageContextToolbar from './ImageContextToolbar'
 import { applyEditorImageOffsets } from '../../lib/imageOffset'
 
 const SLASH_HINT_KEY = 'blank-editor-slash-hint'
+const EMOJI_COLS = 8
 
 export default function RichTextEditor({ pageId, content, isCustomTitle, syncVersion = 0 }) {
   const updatePage = useStore((s) => s.updatePage)
@@ -66,7 +67,7 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
         class:
           'prose-editor w-full min-w-0 max-w-full min-h-[60vh] text-zinc-800 dark:text-zinc-200 caret-blue-500 focus:outline-none [overflow-wrap:anywhere] [&_.tableWrapper]:max-w-full [&_.tableWrapper]:overflow-x-auto [&_.tableWrapper]:overscroll-x-contain',
       },
-      handleKeyDown: (view, event) => {
+      handleKeyDown: (_view, event) => {
         if (historyHandlerRef.current && historyHandlerRef.current(event)) return true
         return false
       },
@@ -147,24 +148,25 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
       const markdown = entry.markdown ?? ''
       const prev = lastMarkdownRef.current
       applyingExternalContent.current = true
-      editor
-        .chain()
-        .setMeta('addToHistory', false)
-        .setContent(markdown, { contentType: 'markdown', emitUpdate: false })
-        .run()
-      updateStoreForMarkdown(markdown, prev)
-      const size = editor.state.doc.content.size
-      const saved = entry.richSelection
-      if (saved && typeof saved.from === 'number') {
-        const from = Math.max(0, Math.min(size, saved.from))
-        const to = Math.max(from, Math.min(size, saved.to ?? from))
-        editor.chain().setMeta('addToHistory', false).setTextSelection({ from, to }).run()
-      } else {
-        editor.commands.focus('end')
-      }
-      queueMicrotask(() => {
+      try {
+        editor
+          .chain()
+          .setMeta('addToHistory', false)
+          .setContent(markdown, { contentType: 'markdown', emitUpdate: false })
+          .run()
+        updateStoreForMarkdown(markdown, prev)
+        const size = editor.state.doc.content.size
+        const saved = entry.richSelection
+        if (saved && typeof saved.from === 'number') {
+          const from = Math.max(0, Math.min(size, saved.from))
+          const to = Math.max(from, Math.min(size, saved.to ?? from))
+          editor.chain().setMeta('addToHistory', false).setTextSelection({ from, to }).run()
+        } else {
+          editor.commands.focus('end')
+        }
+      } finally {
         applyingExternalContent.current = false
-      })
+      }
       return true
     }
 
@@ -217,7 +219,6 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
       breakPageHistoryGroup(pageIdRef.current)
       editor.off('update', persistMarkdown)
       if (idleTimerRef.current) {
-        // Flush a pending auto snapshot when switching pages or leaving the editor.
         clearTimeout(idleTimerRef.current)
         idleTimerRef.current = null
         const id = pageIdRef.current
@@ -251,27 +252,26 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
     setImageEdit({ pos, src: attrs.src, alt: attrs.alt || '' })
   }, [])
 
-  const openSelectedImage = useCallback(() => {
-    if (!editor) return
-    const { selection, doc } = editor.state
-    if (selection?.node?.type?.name === 'image') {
-      openImageEditorFor(selection.from, selection.node.attrs)
-      return
-    }
-    let found = null
-    doc.descendants((node, pos) => {
-      if (found) return false
-      if (node.type.name === 'image') {
-        found = { pos, attrs: node.attrs }
-        return false
+  const openSelectedImage = useCallback(
+    (explicitPos) => {
+      if (!editor || editor.isDestroyed) return
+      const { selection, doc } = editor.state
+      if (typeof explicitPos === 'number') {
+        const node = doc.nodeAt(explicitPos)
+        if (node?.type?.name === 'image') {
+          openImageEditorFor(explicitPos, node.attrs)
+          return
+        }
       }
-      return true
-    })
-    if (found) openImageEditorFor(found.pos, found.attrs)
-  }, [editor, openImageEditorFor])
+      if (selection?.node?.type?.name === 'image') {
+        openImageEditorFor(selection.from, selection.node.attrs)
+      }
+    },
+    [editor, openImageEditorFor]
+  )
 
   useEffect(() => {
-    const onEditImage = () => openSelectedImage()
+    const onEditImage = (event) => openSelectedImage(event?.detail?.pos)
     window.addEventListener('blank:edit-image', onEditImage)
     return () => window.removeEventListener('blank:edit-image', onEditImage)
   }, [openSelectedImage])
@@ -289,12 +289,22 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
         setImageSelection((previous) => (previous ? null : previous))
       }
     }
+    const onImageSelect = (event) => {
+      const pos = event?.detail?.pos
+      if (typeof pos === 'number') {
+        setImageSelection({ pos })
+      } else {
+        syncImageSelection()
+      }
+    }
     syncImageSelection()
     editor.on('selectionUpdate', syncImageSelection)
     editor.on('transaction', syncImageSelection)
+    window.addEventListener('blank:image-select', onImageSelect)
     return () => {
       editor.off('selectionUpdate', syncImageSelection)
       editor.off('transaction', syncImageSelection)
+      window.removeEventListener('blank:image-select', onImageSelect)
     }
   }, [editor])
 
@@ -311,73 +321,80 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
   }, [imageSelection])
 
   // Keep horizontal image offsets laid out across width changes and edits.
+  // Only re-scan observed image DOM nodes when the document actually changes.
   useEffect(() => {
     if (!editor) return undefined
     let frame = null
     let observer = null
+    const observed = new Set()
+    let hasImages = false
+
     const apply = () => {
       frame = null
+      if (!hasImages || editor.isDestroyed) return
       applyEditorImageOffsets(editor)
       window.dispatchEvent(new CustomEvent('blank:image-layout'))
     }
-    const schedule = () => {
-      if (frame != null) return
+
+    const scheduleLayout = () => {
+      if (!hasImages || frame != null) return
       frame = requestAnimationFrame(apply)
+    }
+
+    const syncObservedImages = () => {
+      if (editor.isDestroyed) return
+      const nextObserved = new Set()
+      let foundAny = false
       editor.state.doc.descendants((node, pos) => {
-        if (node.type.name !== 'image' || !observer) return true
+        if (node.type.name !== 'image') return true
+        foundAny = true
+        if (!observer) return true
         const dom = editor.view.nodeDOM(pos)
         const container = dom?.matches?.('[data-resize-container]')
           ? dom
           : dom?.closest?.('[data-resize-container]') || dom?.querySelector?.('[data-resize-container]')
         const wrapper = container?.querySelector?.('[data-resize-wrapper]')
-        if (container) observer.observe(container)
-        if (wrapper) observer.observe(wrapper)
+        if (container) nextObserved.add(container)
+        if (wrapper) nextObserved.add(wrapper)
         return true
       })
-    }
-    if (typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(schedule)
-      observer.observe(editor.view.dom)
-    }
-    schedule()
-    editor.on('transaction', schedule)
-    editor.on('update', schedule)
-    window.addEventListener('resize', schedule)
-    return () => {
-      if (frame != null) cancelAnimationFrame(frame)
-      editor.off('transaction', schedule)
-      editor.off('update', schedule)
-      window.removeEventListener('resize', schedule)
-      observer?.disconnect()
-    }
-  }, [editor])
-
-  const handleEditorDoubleClick = useCallback(
-    (event) => {
-      if (!editor) return
-      const target = event.target
-      if (!(target instanceof HTMLElement) || target.tagName !== 'IMG') return
-      let foundPos = -1
-      editor.state.doc.descendants((node, pos) => {
-        if (foundPos >= 0) return false
-        if (node.type.name === 'image') {
-          const dom = editor.view.nodeDOM(pos)
-          if (dom === target || (dom instanceof HTMLElement && dom.contains?.(target))) {
-            foundPos = pos
-            return false
+      hasImages = foundAny
+      if (observer) {
+        for (const el of observed) {
+          if (!nextObserved.has(el)) {
+            observer.unobserve(el)
+            observed.delete(el)
           }
         }
-        return true
-      })
-      if (foundPos < 0) return
-      const node = editor.state.doc.nodeAt(foundPos)
-      if (!node || node.type.name !== 'image') return
-      event.preventDefault()
-      event.stopPropagation()
-      openImageEditorFor(foundPos, node.attrs)
-    },
-    [editor, openImageEditorFor]
-  )
+        for (const el of nextObserved) {
+          if (!observed.has(el)) {
+            observer.observe(el)
+            observed.add(el)
+          }
+        }
+      }
+      if (hasImages) scheduleLayout()
+    }
+
+    const onTransaction = ({ transaction }) => {
+      if (transaction?.docChanged) syncObservedImages()
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(scheduleLayout)
+      observer.observe(editor.view.dom)
+    }
+    syncObservedImages()
+    editor.on('transaction', onTransaction)
+    window.addEventListener('resize', scheduleLayout)
+    return () => {
+      if (frame != null) cancelAnimationFrame(frame)
+      editor.off('transaction', onTransaction)
+      window.removeEventListener('resize', scheduleLayout)
+      observer?.disconnect()
+      observed.clear()
+    }
+  }, [editor])
 
   const saveImageSnapshot = () => {
     const id = pageIdRef.current
@@ -407,22 +424,31 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
     return fallback
   }
 
-  const replaceImageSrc = (target, nextSrc) => {
-    if (!editor) return false
+  const replaceImageSrc = (target, nextSrc, nextDims) => {
+    if (!editor || editor.isDestroyed) return false
     const { state, view } = editor
     const found = findImageNode(state, target)
     if (!found) return false
-    const tr = state.tr.setNodeMarkup(found.pos, undefined, {
+    const nextAttrs = {
       ...found.node.attrs,
       src: nextSrc,
-    })
+    }
+    if (nextDims && Number.isFinite(nextDims.width) && Number.isFinite(nextDims.height)) {
+      if (found.node.attrs.width || found.node.attrs.height) {
+        const displayW = Math.min(Number(found.node.attrs.width) || nextDims.width, nextDims.width)
+        const ratio = nextDims.height / Math.max(1, nextDims.width)
+        nextAttrs.width = Math.max(64, Math.round(displayW))
+        nextAttrs.height = Math.max(40, Math.round(nextAttrs.width * ratio))
+      }
+    }
+    const tr = state.tr.setNodeMarkup(found.pos, undefined, nextAttrs)
     view.dispatch(tr)
     view.focus()
     return true
   }
 
   const removeImage = (target) => {
-    if (!editor) return false
+    if (!editor || editor.isDestroyed) return false
     const { state, view } = editor
     const found = findImageNode(state, target)
     if (!found) return false
@@ -450,8 +476,9 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
         return
       }
       const text = editor.state.doc.textBetween(from, to, ' ')
-      setSelectedWordCount(countWordsFromPlainText(text))
-      setSelectedCharacterCount(getPlainTextStats(text).characterCount)
+      const stats = getPlainTextStats(text)
+      setSelectedWordCount(stats.wordCount)
+      setSelectedCharacterCount(stats.characterCount)
     }
     const clearSelection = () => {
       setSelectedWordCount(0)
@@ -528,23 +555,23 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
     }
   }, [editor])
 
+  const slashOpen = Boolean(slash)
   const slashQuery = slash?.query ?? ''
   const slashResults = useMemo(
-    () => (slash ? filterSlashCommands(slashQuery) : []),
-    [slash, slashQuery]
+    () => (slashOpen ? filterSlashCommands(slashQuery) : []),
+    [slashOpen, slashQuery]
   )
 
   const runSlashCommand = useCallback(
     (command) => {
-      if (!editor) return
+      if (!editor || editor.isDestroyed) return
       const info = getSlashState(editor.state)
       if (!info) {
         setSlash(null)
         return
       }
       dismissedSlashRef.current = null
-      editor.chain().focus().deleteRange({ from: info.from, to: info.to }).run()
-      const chain = editor.chain().focus()
+      const chain = editor.chain().focus().deleteRange({ from: info.from, to: info.to })
       switch (command.id) {
         case 'heading1':
           chain.toggleHeading({ level: 1 }).run()
@@ -568,6 +595,7 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
           chain.setHorizontalRule().run()
           break
         default:
+          chain.run()
           break
       }
       setSlash(null)
@@ -581,7 +609,7 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
 
   const insertEmoji = useCallback(
     (item) => {
-      if (!editor || !emoji) return
+      if (!editor || editor.isDestroyed || !emoji) return
       const info = getEmojiTriggerState(editor.state) || emoji
       dismissedEmojiRef.current = null
       editor
@@ -622,13 +650,6 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
     const dom = editor.view.dom
     const count = slashResults.length
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        dismissedSlashRef.current = `${slash.from}:${slash.to}:${slash.query}`
-        setSlash(null)
-        return
-      }
       if (count === 0) return
       if (e.key === 'ArrowDown') {
         e.preventDefault()
@@ -657,33 +678,48 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
     return () => dom.removeEventListener('keydown', onKeyDown, true)
   }, [editor, slash, slashResults, runSlashCommand])
 
-  // Emoji picker keyboard navigation
+  // Emoji picker 2D grid keyboard navigation (8 columns)
   useEffect(() => {
     if (!editor || !emoji) return
     const dom = editor.view.dom
     const onKeyDown = (e) => {
       const results = getEmojiResults(emoji.query)
       const count = results.length
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        dismissedEmojiRef.current = `${emoji.from}:${emoji.to}:${emoji.query}`
-        setEmoji(null)
-        return
-      }
       if (count === 0) return
-      if (e.key === 'ArrowDown') {
+      if (e.key === 'ArrowRight') {
         e.preventDefault()
         e.stopPropagation()
         setEmoji((prev) => (prev ? { ...prev, index: (prev.index + 1) % count } : prev))
         return
       }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        e.stopPropagation()
+        setEmoji((prev) => (prev ? { ...prev, index: (prev.index - 1 + count) % count } : prev))
+        return
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        e.stopPropagation()
+        setEmoji((prev) => {
+          if (!prev) return prev
+          const next = prev.index + EMOJI_COLS
+          return { ...prev, index: next < count ? next : prev.index % EMOJI_COLS }
+        })
+        return
+      }
       if (e.key === 'ArrowUp') {
         e.preventDefault()
         e.stopPropagation()
-        setEmoji((prev) =>
-          prev ? { ...prev, index: (prev.index - 1 + count) % count } : prev
-        )
+        setEmoji((prev) => {
+          if (!prev) return prev
+          const next = prev.index - EMOJI_COLS
+          if (next >= 0) return { ...prev, index: next }
+          const col = prev.index % EMOJI_COLS
+          const lastRowStart = Math.floor((count - 1) / EMOJI_COLS) * EMOJI_COLS
+          const wrapped = lastRowStart + col < count ? lastRowStart + col : lastRowStart - EMOJI_COLS + col
+          return { ...prev, index: Math.max(0, Math.min(count - 1, wrapped)) }
+        })
         return
       }
       if (e.key === 'Enter' || e.key === 'Tab') {
@@ -703,16 +739,17 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
     if (next === current) return
     applyingExternalContent.current = true
     lastMarkdownRef.current = next
-    // Sync external content (page change, restore, cross-tab) without emitting an
-    // update or pushing a history entry, otherwise Mod-Z would swallow mode undo.
-    editor
-      .chain()
-      .setMeta('addToHistory', false)
-      .setContent(next, { contentType: 'markdown', emitUpdate: false })
-      .run()
-    queueMicrotask(() => {
+    try {
+      // Sync external content (page change, restore, cross-tab) without emitting an
+      // update or pushing a history entry, otherwise Mod-Z would swallow mode undo.
+      editor
+        .chain()
+        .setMeta('addToHistory', false)
+        .setContent(next, { contentType: 'markdown', emitUpdate: false })
+        .run()
+    } finally {
       applyingExternalContent.current = false
-    })
+    }
   }, [pageId, editor, externalContentVersion, syncVersion]) // eslint-disable-line react-hooks/exhaustive-deps -- external restores, cross-tab sync + page change
 
   useEffect(() => {
@@ -732,11 +769,13 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
   return (
     <div
       className="relative"
-      onDoubleClick={handleEditorDoubleClick}
       onPointerDownCapture={(event) => {
         const target = event.target
-        if (target instanceof Element && target.closest('[data-image-toolbar]')) return
-        setImagePointerY(event.clientY)
+        if (!(target instanceof Element)) return
+        if (target.closest('[data-image-toolbar]')) return
+        if (target.closest('[data-resize-container], img')) {
+          setImagePointerY(event.clientY)
+        }
       }}
     >
       {showFixedToolbar && <FixedToolbar editor={editor} />}
@@ -771,8 +810,8 @@ export default function RichTextEditor({ pageId, content, isCustomTitle, syncVer
           src={imageEdit.src}
           alt={imageEdit.alt}
           onClose={() => setImageEdit(null)}
-          onApply={(dataUrl) => {
-            const changed = replaceImageSrc(imageEdit, dataUrl)
+          onApply={(dataUrl, dims) => {
+            const changed = replaceImageSrc(imageEdit, dataUrl, dims)
             setImageEdit(null)
             if (changed) saveImageSnapshot()
           }}

@@ -4,6 +4,7 @@ import {
   titleFromMarkdown,
   htmlHasRichFormatting,
   htmlToMarkdown,
+  markdownToPreviewHtml,
   markdownToSafeHtml,
   normalizePastedMarkdown,
 } from './markdown.js'
@@ -156,5 +157,53 @@ describe('htmlToMarkdown', () => {
     const md = htmlToMarkdown('<p>Hello <u>under</u> and <mark>hi</mark></p>')
     expect(md).toContain('++under++')
     expect(md).toContain('==hi==')
+  })
+})
+
+describe('XSS and markdown security hardening', () => {
+  it('does not break out of image alt attributes when wrapping tables in preview HTML', () => {
+    const payload = '![<table><img src=x onerror=alert(1)>](https://example.com/a.png)'
+    const html = markdownToPreviewHtml(payload)
+    const container = document.createElement('div')
+    container.innerHTML = html
+    const imgs = container.querySelectorAll('img')
+    expect(imgs.length).toBe(1)
+    expect(container.querySelectorAll('table, div').length).toBe(0)
+    expect(imgs[0].getAttribute('onerror')).toBeNull()
+    expect(imgs[0].getAttribute('alt')).toBe('<table><img src=x onerror=alert(1)>')
+  })
+
+  it('wraps real tables in overflow container while blocking class/id/password inputs/svg data URIs', () => {
+    const md = [
+      '| a | b |',
+      '| - | - |',
+      '| 1 | 2 |',
+      '',
+      '<div class="fixed inset-0" id="main-content">spoof</div>',
+      '<input type="password" value="secret">',
+      '<img src="data:image/svg+xml,<svg onload=alert(1)>">',
+      '',
+      '[safe](https://example.com)',
+    ].join('\n')
+    const html = markdownToPreviewHtml(md)
+    expect(html).toContain('<div class="w-full max-w-full overflow-x-auto"><table>')
+    expect(html).not.toContain('fixed inset-0')
+    expect(html).not.toContain('id="main-content"')
+    expect(html).not.toContain('type="password"')
+    expect(html).not.toContain('data:image/svg+xml')
+    expect(html).toContain('rel="noopener noreferrer"')
+  })
+
+  it('does not corrupt multi-fence markdown documents in normalizePastedMarkdown', () => {
+    const doc = '```markdown\n# First\n```\n\nmiddle prose\n\n```js\nconst a = 1\n```'
+    expect(normalizePastedMarkdown(doc)).toBe(doc)
+  })
+
+  it('supports single + inside ++...++ and = inside ==...==, and ignores HTML img tags in counts/titles', () => {
+    expect(markdownToSafeHtml('++1 + 1++')).toContain('<u>1 + 1</u>')
+    expect(markdownToSafeHtml('==a = b==')).toContain('<mark>a = b</mark>')
+    const withImg = '<img src="data:image/webp;base64,' + 'A'.repeat(500) + '" width="200" />\n\n# Real Title'
+    expect(titleFromMarkdown(withImg)).toBe('Real Title')
+    expect(countWordsFromMarkdown(withImg)).toBe(2)
   })
 })

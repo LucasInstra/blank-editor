@@ -207,6 +207,6 @@ describe('markdown image escaping', () => {
     expect(img.raw).toBe('![x \\[1\\]](<my img.png> "t")')
     expect(markdownImageMarkup('my img.png', 'x [1]')).toBe('![x \\[1\\]](<my%20img.png>)')
     const out = replaceMarkdownImage(md, img, 'new.png')
-    expect(out).toBe('a ![x \\[1\\]](new.png) b')
+    expect(out).toBe('a ![x \\[1\\]](new.png "t") b')
   })
 })

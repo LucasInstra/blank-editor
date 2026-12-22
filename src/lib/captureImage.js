@@ -7,6 +7,36 @@ function remPx(rem) {
   return Math.round(rem * root)
 }
 
+async function waitForImages(root, timeoutMs = 4000) {
+  const images = Array.from(root.querySelectorAll('img'))
+  if (images.length === 0) return
+  await Promise.all(
+    images.map(
+      (img) =>
+        new Promise((resolve) => {
+          let settled = false
+          const done = () => {
+            if (settled) return
+            settled = true
+            clearTimeout(timer)
+            resolve()
+          }
+          const timer = setTimeout(done, timeoutMs)
+          if (img.complete) {
+            if (typeof img.decode === 'function') {
+              img.decode().then(done, done)
+            } else {
+              done()
+            }
+            return
+          }
+          img.addEventListener('load', done, { once: true })
+          img.addEventListener('error', done, { once: true })
+        })
+    )
+  )
+}
+
 /** Content column width for the current width mode (matches editor text surface). */
 export function exportContentWidth(pageWidth = 'standard') {
   const main = document.getElementById('main-content')
@@ -78,23 +108,25 @@ export async function capturePageJpeg(page, pageWidth = 'standard', options = {}
   ].join('\n')
   host.appendChild(cleanupStyle)
   host.appendChild(article)
-  document.body.appendChild(host)
 
-  const editor = new Editor({
-    element: article,
-    extensions: editorExtensions,
-    content: page?.content || '',
-    contentType: 'markdown',
-    editable: false,
-  })
-
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-  applyEditorImageOffsets(editor)
-  await new Promise((resolve) => requestAnimationFrame(resolve))
-
-  const height = Math.ceil(Math.max(host.scrollHeight, host.offsetHeight, marginPx * 2 + 1))
-
+  let editor = null
   try {
+    document.body.appendChild(host)
+    editor = new Editor({
+      element: article,
+      extensions: editorExtensions,
+      content: page?.content || '',
+      contentType: 'markdown',
+      editable: false,
+    })
+
+    await waitForImages(host)
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    applyEditorImageOffsets(editor)
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+
+    const height = Math.ceil(Math.max(host.scrollHeight, host.offsetHeight, marginPx * 2 + 1))
+
     const htmlToImage = await import('html-to-image')
     const dataUrl = await htmlToImage.toJpeg(host, {
       quality: 0.95,
@@ -127,7 +159,7 @@ export async function capturePageJpeg(page, pageWidth = 'standard', options = {}
       pixelRatio,
     }
   } finally {
-    editor.destroy()
+    editor?.destroy()
     host.remove()
   }
 }

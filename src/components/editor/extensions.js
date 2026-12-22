@@ -21,13 +21,13 @@ import {
 import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
 import { normalizeImageOffset, offsetAttributes } from '../../lib/imageOffset'
 import {
+  escapeHtmlAttr,
   markdownImageAlt,
   markdownImageDestination,
   markdownImageTitle,
 } from '../../lib/markdownImages'
 import { pasteWithoutFormatting } from './pastePlain'
 import { ImagePasteDrop } from './imagePasteDrop'
-import { ModeSwitchHistory } from './modeSwitchHistory'
 import { useStore } from '../../store/useStore'
 import { translate } from '../../lib/i18n'
 
@@ -36,6 +36,8 @@ const PastePlainShortcut = Extension.create({
   addKeyboardShortcuts() {
     return {
       'Mod-Shift-v': () => {
+        // Fall back to native plain-text paste when Clipboard API is unavailable.
+        if (typeof navigator === 'undefined' || !navigator.clipboard?.readText) return false
         void pasteWithoutFormatting(this.editor)
         return true
       },
@@ -58,14 +60,6 @@ const HighlightNoShortcut = Highlight.extend({
     return {}
   },
 })
-
-function escapeHtmlAttr(value) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-}
 
 // Images with an explicit display size are stored as <img width height> in
 // Markdown; unsized images keep standard ![alt](src) syntax.
@@ -102,8 +96,13 @@ const ResizableImage = Image.extend({
         if (key === 'src' || key === 'width' || key === 'height') return
         el.setAttribute(key, value)
       })
-      if (mergedAttributes.src != null) el.src = mergedAttributes.src
       let previousHTMLAttributes = { ...HTMLAttributes }
+      const syncImageDimensions = (width, height) => {
+        const w = Number(width)
+        const h = Number(height)
+        el.style.width = Number.isFinite(w) && w > 0 ? `${Math.round(w)}px` : ''
+        el.style.height = Number.isFinite(h) && h > 0 ? `${Math.round(h)}px` : ''
+      }
       const syncImageSource = (src) => {
         if (typeof src === 'string' && src !== '') {
           if (el.getAttribute('src') !== src) el.src = src
@@ -112,7 +111,20 @@ const ResizableImage = Image.extend({
         if (el.hasAttribute('src')) el.removeAttribute('src')
         if (el.src !== '') el.src = ''
       }
-      syncImageSource(HTMLAttributes.src)
+      let nodeView = null
+      // Re-anchor the horizontal offset while the image changes size. Without
+      // this, a right/center-aligned image keeps its old flex margin and the
+      // flex container shrinks it instead of letting it grow.
+      const positionWrapper = (measuredWidth) => {
+        if (!nodeView) return
+        const { container, wrapper } = nodeView
+        if (!container || !wrapper) return
+        container.style.justifyContent = 'flex-start'
+        const offset = normalizeImageOffset(nodeView.node?.attrs?.offset)
+        const imageWidth = measuredWidth ?? (el.offsetWidth || wrapper.offsetWidth)
+        const free = Math.max(0, container.clientWidth - imageWidth)
+        wrapper.style.marginLeft = offset > 0 ? `${Math.round(free * offset)}px` : '0px'
+      }
       const onUpdate = (updatedNode) => {
         if (updatedNode.type !== node.type) return false
         const extensionAttributes = editor.extensionManager.attributes.filter(
@@ -129,23 +141,11 @@ const ResizableImage = Image.extend({
           if (value != null) el.setAttribute(key, value)
           else el.removeAttribute(key)
         })
+        syncImageDimensions(updatedNode.attrs?.width, updatedNode.attrs?.height)
         syncImageSource(newHTMLAttributes.src)
         previousHTMLAttributes = newHTMLAttributes
+        positionWrapper()
         return true
-      }
-      let nodeView = null
-      // Re-anchor the horizontal offset while the image changes size. Without
-      // this, a right/center-aligned image keeps its old flex margin and the
-      // flex container shrinks it instead of letting it grow.
-      const positionWrapper = (measuredWidth) => {
-        if (!nodeView) return
-        const { container, wrapper } = nodeView
-        if (!container || !wrapper) return
-        container.style.justifyContent = 'flex-start'
-        const offset = normalizeImageOffset(nodeView.node?.attrs?.offset)
-        const imageWidth = measuredWidth ?? el.offsetWidth ?? wrapper.offsetWidth
-        const free = Math.max(0, container.clientWidth - imageWidth)
-        wrapper.style.marginLeft = offset > 0 ? `${Math.round(free * offset)}px` : '0px'
       }
       nodeView = new ResizableNodeView({
         element: el,
@@ -177,12 +177,20 @@ const ResizableImage = Image.extend({
       // minus its existing margin. Let it size to the image and re-anchor.
       nodeView.wrapper.style.flexShrink = '0'
       const dom = nodeView.dom
-      dom.style.visibility = 'hidden'
-      dom.style.pointerEvents = 'none'
-      el.onload = () => {
+      const reveal = () => {
         dom.style.visibility = ''
         dom.style.pointerEvents = ''
         positionWrapper()
+      }
+      dom.style.visibility = 'hidden'
+      dom.style.pointerEvents = 'none'
+      // Bind load/error BEFORE setting src so cached, data-URL and broken images never stay hidden.
+      el.onload = reveal
+      el.onerror = reveal
+      syncImageDimensions(node.attrs?.width, node.attrs?.height)
+      syncImageSource(HTMLAttributes.src ?? mergedAttributes.src)
+      if (!el.getAttribute('src') || el.complete) {
+        reveal()
       }
       return nodeView
     }
@@ -191,13 +199,15 @@ const ResizableImage = Image.extend({
     const src = node?.attrs?.src ?? ''
     const alt = node?.attrs?.alt ?? ''
     const title = node?.attrs?.title ?? ''
-    const width = node?.attrs?.width
-    const height = node?.attrs?.height
+    const rawW = Number(node?.attrs?.width)
+    const rawH = Number(node?.attrs?.height)
+    const width = Number.isFinite(rawW) && rawW > 0 ? Math.round(rawW) : null
+    const height = Number.isFinite(rawH) && rawH > 0 ? Math.round(rawH) : null
     const offset = normalizeImageOffset(node?.attrs?.offset)
     if (width || height || offset > 0) {
       const attrs = [`src="${escapeHtmlAttr(src)}"`, `alt="${escapeHtmlAttr(alt)}"`]
-      if (width) attrs.push(`width="${Math.round(Number(width))}"`)
-      if (height) attrs.push(`height="${Math.round(Number(height))}"`)
+      if (width) attrs.push(`width="${width}"`)
+      if (height) attrs.push(`height="${height}"`)
       for (const [key, value] of Object.entries(offsetAttributes(offset))) {
         attrs.push(`${key}="${escapeHtmlAttr(value)}"`)
       }
@@ -248,6 +258,16 @@ const ImageMoveDrag = Extension.create({
   name: 'imageMoveDrag',
   addProseMirrorPlugins() {
     let lastClick = null
+    let activeCleanup = null
+
+    const cancelActiveDrag = () => {
+      if (activeCleanup) {
+        const fn = activeCleanup
+        activeCleanup = null
+        fn()
+      }
+    }
+
     const startDrag = (view, event, point, isTouch) => {
       if (!isTouch && event.button !== 0) return false
       const hit = findImageHit(view, event.target)
@@ -258,12 +278,15 @@ const ImageMoveDrag = Extension.create({
       const container = hit.img.closest('[data-resize-container]')
       const wrapper = container?.querySelector('[data-resize-wrapper]')
       if (!container || !wrapper) return false
+      cancelActiveDrag()
+
       const now = Date.now()
       const selectImage = () => {
         const selection = view.state.selection
         if (!(selection instanceof NodeSelection) || selection.from !== hit.pos) {
           view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, hit.pos)))
         }
+        window.dispatchEvent(new CustomEvent('blank:image-select', { detail: { pos: hit.pos } }))
         view.focus()
       }
       const isDoubleClick =
@@ -276,7 +299,7 @@ const ImageMoveDrag = Extension.create({
         lastClick = null
         event.preventDefault()
         selectImage()
-        window.dispatchEvent(new CustomEvent('blank:edit-image'))
+        window.dispatchEvent(new CustomEvent('blank:edit-image', { detail: { pos: hit.pos } }))
         return true
       }
       lastClick = { pos: hit.pos, time: now, x: point.x, y: point.y }
@@ -384,21 +407,33 @@ const ImageMoveDrag = Extension.create({
         if (moveEvent.cancelable) moveEvent.preventDefault()
       }
 
-      const onUp = () => {
+      const teardownListeners = () => {
         if (isTouch) {
           window.removeEventListener('touchmove', onMove)
           window.removeEventListener('touchend', onUp)
-          window.removeEventListener('touchcancel', onUp)
+          window.removeEventListener('touchcancel', onCancel)
         } else {
           window.removeEventListener('mousemove', onMove)
           window.removeEventListener('mouseup', onUp)
         }
+        window.removeEventListener('blur', onCancel)
         view.dom.style.userSelect = previousUserSelect
+        container.style.opacity = ''
         if (dropLine) {
           dropLine.remove()
           dropLine = null
         }
-        if (!mode) return
+      }
+
+      const onCancel = () => {
+        activeCleanup = null
+        teardownListeners()
+      }
+
+      const onUp = () => {
+        activeCleanup = null
+        teardownListeners()
+        if (!mode || view.isDestroyed) return
         if (mode === 'horizontal') {
           const offset = Math.round(currentOffset * 100) / 100
           if (Math.abs(offset - startOffset) < 0.005) return
@@ -412,7 +447,6 @@ const ImageMoveDrag = Extension.create({
           )
           return
         }
-        container.style.opacity = ''
         const targetPos = verticalTarget?.targetPos
         if (targetPos == null || targetPos === from || targetPos === from + nodeSize) {
           return
@@ -420,20 +454,28 @@ const ImageMoveDrag = Extension.create({
         const nodeNow = view.state.doc.nodeAt(from)
         if (!nodeNow || nodeNow.type.name !== 'image') return
         const size = nodeNow.nodeSize
-        const adjusted = targetPos > from ? targetPos - size : targetPos
-        const tr = view.state.tr.delete(from, from + size).insert(adjusted, nodeNow)
-        tr.setSelection(NodeSelection.create(tr.doc, adjusted))
-        view.dispatch(tr)
-        view.focus()
+        try {
+          const tr = view.state.tr.delete(from, from + size)
+          const mappedPos = Math.max(0, Math.min(tr.doc.content.size, tr.mapping.map(targetPos)))
+          tr.insert(mappedPos, nodeNow)
+          tr.setSelection(NodeSelection.create(tr.doc, mappedPos))
+          view.dispatch(tr)
+          view.focus()
+        } catch (err) {
+          console.error('Image move failed', err)
+        }
       }
+
+      activeCleanup = teardownListeners
       if (isTouch) {
         window.addEventListener('touchmove', onMove, { passive: false })
         window.addEventListener('touchend', onUp)
-        window.addEventListener('touchcancel', onUp)
+        window.addEventListener('touchcancel', onCancel)
       } else {
         window.addEventListener('mousemove', onMove)
         window.addEventListener('mouseup', onUp)
       }
+      window.addEventListener('blur', onCancel)
       return true
     }
     return [
@@ -459,6 +501,7 @@ const ImageMoveDrag = Extension.create({
           view.dom.addEventListener('touchstart', onTouchStart, { passive: false })
           return {
             destroy() {
+              cancelActiveDrag()
               view.dom.removeEventListener('touchstart', onTouchStart)
             },
           }
@@ -526,7 +569,6 @@ export const editorExtensions = [
   ResizableImage,
   ImageMoveDrag,
   ImagePasteDrop,
-  ModeSwitchHistory,
   PastePlainShortcut,
   FormattingShortcuts,
 ]

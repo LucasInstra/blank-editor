@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   AlignCenter,
@@ -19,6 +19,8 @@ import {
   normalizeImageOffset,
   offsetToAlign,
 } from '../../lib/imageOffset'
+import { registerEscape } from '../../lib/escapeStack'
+import { useT } from '../../lib/i18n'
 
 const MIN_WIDTH = 64
 const MAX_WIDTH = 2400
@@ -40,20 +42,24 @@ function buttonClass(extra = '') {
  * corner handles (TipTap ResizableNodeView).
  */
 export default function ImageContextToolbar({ editor, pos, pointerY }) {
+  const t = useT()
   const toolbarRef = useRef(null)
+  const widthInputRef = useRef(null)
   const preferredPlacementRef = useRef(null)
   const lastPointerYRef = useRef(undefined)
   const [placement, setPlacement] = useState(null)
   const [imageState, setImageState] = useState(null)
+  const [inputFocused, setInputFocused] = useState(false)
 
   const readImageState = useCallback(() => {
-    if (!editor) return null
+    if (!editor || editor.isDestroyed) return null
     const node = editor.state.doc.nodeAt(pos)
     if (!node || node.type.name !== 'image') return null
     const nodeDom = editor.view.nodeDOM(pos)
     const img = nodeDom?.matches?.('img') ? nodeDom : nodeDom?.querySelector?.('img')
     const rect = (img || nodeDom)?.getBoundingClientRect?.()
     if (!rect || rect.width <= 0 || rect.height <= 0) return null
+    const inViewport = rect.bottom >= 0 && rect.top <= window.innerHeight
     const naturalWidth = img?.naturalWidth || rect.width
     const naturalHeight = img?.naturalHeight || rect.height
     const attrWidth = Number(node.attrs.width) || null
@@ -68,6 +74,7 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
       height: Math.round(height),
       offset,
       align,
+      inViewport,
       naturalWidth,
       naturalHeight,
       hasCustomWidth: Boolean(attrWidth),
@@ -84,13 +91,18 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
 
   const updateLayout = useCallback(() => {
     const next = readImageState()
-    if (!next) return
+    if (!next) {
+      setImageState(null)
+      return
+    }
     setImageState((previous) => {
       if (
         previous &&
         previous.width === next.width &&
         previous.height === next.height &&
+        previous.offset === next.offset &&
         previous.align === next.align &&
+        previous.inViewport === next.inViewport &&
         previous.hasCustomWidth === next.hasCustomWidth &&
         previous.rect.top === next.rect.top &&
         previous.rect.left === next.rect.left &&
@@ -140,10 +152,10 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
     }
   }, [editor, updateLayout])
 
-  // The toolbar is not in the DOM on the very first render, so measure it and
-  // re-place once it exists (and whenever its wrapped size changes).
+  const hasImage = Boolean(imageState && imageState.inViewport)
+  // Observe the toolbar element only when it mounts/unmounts (not every scroll pixel).
   useLayoutEffect(() => {
-    if (!imageState) return undefined
+    if (!hasImage) return undefined
     const toolbar = toolbarRef.current
     if (!toolbar) return undefined
     const frame = requestAnimationFrame(() => updateLayout())
@@ -156,17 +168,28 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
       cancelAnimationFrame(frame)
       observer?.disconnect()
     }
-  }, [imageState, updateLayout])
+  }, [hasImage, updateLayout])
+
+  // Coordinate Escape in the width input with the global escapeStack so Escape
+  // cancels the width edit instead of closing Focus Mode or a side panel.
+  useEffect(() => {
+    if (!inputFocused) return undefined
+    return registerEscape(() => {
+      const input = widthInputRef.current
+      if (input && imageState) {
+        input.value = String(imageState.width)
+        input.blur()
+      }
+    })
+  }, [inputFocused, imageState])
 
   const applySize = (width, height) => {
-    if (!editor) return
+    if (!editor || editor.isDestroyed) return
     editor
       .chain()
       .setNodeSelection(pos)
       .updateAttributes('image', { width, height })
       .run()
-    // ResizableNodeView only applies width/height when it is first created,
-    // so mirror toolbar-driven changes onto the live image element as well.
     const nodeDom = editor.view.nodeDOM(pos)
     const img = nodeDom?.matches?.('img') ? nodeDom : nodeDom?.querySelector?.('img')
     if (img) {
@@ -199,7 +222,7 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
   }
 
   const applyAlign = (align) => {
-    if (!editor) return
+    if (!editor || editor.isDestroyed) return
     editor
       .chain()
       .setNodeSelection(pos)
@@ -220,15 +243,14 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
     if (width !== imageState.width || !imageState.hasCustomWidth) setWidth(width)
   }
 
-  if (!imageState) return null
-  const disabled = !imageState
+  if (!imageState || !imageState.inViewport) return null
 
   const toolbar = (
     <div
       ref={toolbarRef}
       data-image-toolbar="true"
       role="toolbar"
-      aria-label="Image tools"
+      aria-label={t('image.toolbar')}
       style={{
         top: placement?.top ?? -9999,
         left: placement?.left ?? -9999,
@@ -244,20 +266,20 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
       <div className="flex items-center gap-0.5">
         <button
           type="button"
-          aria-label="Edit image"
-          title="Edit image"
+          aria-label={t('image.edit')}
+          title={t('image.edit')}
           className={buttonClass('gap-1.5 px-2')}
-          onClick={() => window.dispatchEvent(new CustomEvent('blank:edit-image'))}
+          onClick={() => window.dispatchEvent(new CustomEvent('blank:edit-image', { detail: { pos } }))}
         >
           <SlidersHorizontal size={15} />
-          <span className="hidden text-xs font-medium sm:inline">Edit</span>
+          <span className="hidden text-xs font-medium sm:inline">{t('common.edit')}</span>
         </button>
         <span className="mx-1 h-5 w-px bg-zinc-200 dark:bg-zinc-700" aria-hidden="true" />
-        <div className="flex items-center gap-0.5" role="group" aria-label="Image alignment">
+        <div className="flex items-center gap-0.5" role="group" aria-label={t('image.toolbar')}>
           <button
             type="button"
-            aria-label="Align image left"
-            title="Align left"
+            aria-label={t('image.alignLeft')}
+            title={t('image.alignLeft')}
             aria-pressed={imageState.align === 'left'}
             className={buttonClass(
               imageState.align === 'left'
@@ -270,8 +292,8 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
           </button>
           <button
             type="button"
-            aria-label="Align image center"
-            title="Align center"
+            aria-label={t('image.alignCenter')}
+            title={t('image.alignCenter')}
             aria-pressed={imageState.align === 'center'}
             className={buttonClass(
               imageState.align === 'center'
@@ -284,8 +306,8 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
           </button>
           <button
             type="button"
-            aria-label="Align image right"
-            title="Align right"
+            aria-label={t('image.alignRight')}
+            title={t('image.alignRight')}
             aria-pressed={imageState.align === 'right'}
             className={buttonClass(
               imageState.align === 'right'
@@ -308,22 +330,29 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
           aria-label="Decrease image width"
           title="Decrease width"
           className={buttonClass()}
-          disabled={disabled || imageState.width <= MIN_WIDTH}
+          disabled={imageState.width <= MIN_WIDTH}
           onClick={() => stepWidth(-1)}
         >
           <Minus size={15} />
         </button>
-        <label className="flex items-center gap-1 rounded-md px-1 text-xs text-zinc-400 dark:text-zinc-500">
-          <span className="sr-only">Image width in pixels</span>
+        <label className="flex items-center gap-1 rounded-md px-1 text-xs text-zinc-500 dark:text-zinc-400">
+          <span className="sr-only">{t('image.widthLabel')}</span>
           <input
+            ref={widthInputRef}
             key={`${pos}-${imageState.width}-${imageState.hasCustomWidth}`}
             type="number"
-            aria-label="Image width"
+            aria-label={t('image.widthLabel')}
             min={MIN_WIDTH}
             max={MAX_WIDTH}
             defaultValue={imageState.width}
-            onFocus={(event) => event.currentTarget.select()}
-            onBlur={(event) => commitInput(event.currentTarget)}
+            onFocus={(event) => {
+              setInputFocused(true)
+              event.currentTarget.select()
+            }}
+            onBlur={(event) => {
+              setInputFocused(false)
+              commitInput(event.currentTarget)
+            }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 event.preventDefault()
@@ -342,7 +371,7 @@ export default function ImageContextToolbar({ editor, pos, pointerY }) {
           aria-label="Increase image width"
           title="Increase width"
           className={buttonClass()}
-          disabled={disabled || imageState.width >= MAX_WIDTH}
+          disabled={imageState.width >= MAX_WIDTH}
           onClick={() => stepWidth(1)}
         >
           <Plus size={15} />

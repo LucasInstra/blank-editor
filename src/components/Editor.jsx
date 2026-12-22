@@ -7,8 +7,8 @@ import { formatSnapshotTime } from '../lib/pageHistory'
 
 export default function Editor({ syncVersion = 0 }) {
   const t = useT()
-  const pages = useStore((s) => s.pages)
-  const activePageId = useStore((s) => s.activePageId)
+  const activePage = useStore((s) => s.pages.find((p) => p.id === s.activePageId) || null)
+  const language = useStore((s) => s.language)
   const addPage = useStore((s) => s.addPage)
   const editorMode = useStore((s) => s.editorMode)
   const previewMarkdown = useStore((s) => s.previewMarkdown)
@@ -16,13 +16,12 @@ export default function Editor({ syncVersion = 0 }) {
   const exitPreview = useStore((s) => s.exitPreview)
   const restorePageSnapshot = useStore((s) => s.restorePageSnapshot)
 
-  const activePage = pages.find((p) => p.id === activePageId)
-
   if (!activePage) {
     return (
-      <div className="flex h-[50vh] flex-col items-center justify-center text-zinc-400">
+      <div className="flex h-[50vh] flex-col items-center justify-center text-zinc-500 dark:text-zinc-400">
         <p className="mb-4">{t('editor.noPage')}</p>
         <button
+          type="button"
           onClick={addPage}
           className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
         >
@@ -41,7 +40,7 @@ export default function Editor({ syncVersion = 0 }) {
         >
           <span className="text-zinc-600 dark:text-zinc-300">
             {t('editor.previewVersion', {
-              time: formatSnapshotTime(previewSnapshot.createdAt),
+              time: formatSnapshotTime(previewSnapshot.createdAt, language),
               label: previewSnapshot.label ? ` · ${previewSnapshot.label}` : '',
             })}
           </span>

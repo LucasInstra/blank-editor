@@ -9,6 +9,7 @@ const turndown = new TurndownService({
   bulletListMarker: '-',
 })
 turndown.use(gfm)
+turndown.remove(['script', 'style', 'noscript'])
 // Keep marks that TipTap serializes with custom syntax when pasting HTML.
 turndown.addRule('underline', {
   filter: ['u'],
@@ -20,12 +21,11 @@ turndown.addRule('highlight', {
 })
 
 // TipTap serializes underline as ++text++ and highlight as ==text==; teach marked both.
+// Allow single occurrences of the marker char inside (e.g. "++1 + 1++", "==a = b==").
 function markedPairExtension(name, marker, tag) {
-  const escaped = marker
-    .split('')
-    .map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    .join('')
-  const pattern = new RegExp(`^${escaped}([^${marker[0]}\\n]+?)${escaped}`)
+  const ch = marker[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const escaped = ch + ch
+  const pattern = new RegExp(`^${escaped}((?:[^${ch}\\n]|${ch}(?!${ch}))+?)${escaped}`)
   return {
     name,
     level: 'inline',
@@ -57,6 +57,55 @@ marked.use({
 })
 marked.setOptions({ gfm: true, breaks: false })
 
+const PURIFY_CONFIG = {
+  USE_PROFILES: { html: true },
+  FORBID_TAGS: [
+    'style',
+    'form',
+    'button',
+    'textarea',
+    'select',
+    'option',
+    'label',
+    'fieldset',
+    'legend',
+    'datalist',
+    'video',
+    'audio',
+    'marquee',
+    'object',
+    'embed',
+    'iframe',
+  ],
+  FORBID_ATTR: ['style', 'class', 'id', 'name'],
+  ADD_ATTR: ['data-align', 'data-offset'],
+}
+
+let purifyHookInstalled = false
+function ensurePurifyHooks() {
+  if (purifyHookInstalled || typeof DOMPurify?.addHook !== 'function') return
+  purifyHookInstalled = true
+  DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+    const tag = node.tagName ? node.tagName.toLowerCase() : ''
+    if (tag === 'input') {
+      if ((node.getAttribute('type') || '').toLowerCase() !== 'checkbox') {
+        node.remove()
+        return
+      }
+      node.setAttribute('disabled', '')
+    }
+    if (tag === 'img') {
+      const src = (node.getAttribute('src') || '').trim().toLowerCase()
+      if (src.startsWith('data:image/svg+xml') || src.startsWith('javascript:')) {
+        node.removeAttribute('src')
+      }
+    }
+    if (tag === 'a' && node.hasAttribute('href')) {
+      node.setAttribute('rel', 'noopener noreferrer')
+    }
+  })
+}
+
 /**
  * Markdown to sanitized HTML for previews and HTML exports. Rendering with
  * marked avoids booting a full editor instance just to display read-only text,
@@ -64,23 +113,52 @@ marked.setOptions({ gfm: true, breaks: false })
  */
 export function markdownToSafeHtml(markdown) {
   try {
+    ensurePurifyHooks()
     const html = marked.parse(markdown || '')
-    return DOMPurify.sanitize(typeof html === 'string' ? html : '', {
-      FORBID_TAGS: ['style', 'form', 'button', 'textarea', 'select', 'option'],
-      FORBID_ATTR: ['style'],
-    })
+    return DOMPurify.sanitize(typeof html === 'string' ? html : '', PURIFY_CONFIG)
   } catch {
     return ''
   }
 }
 
+/**
+ * Sanitized HTML for read-only previews with wide <table> elements wrapped via
+ * DOM manipulation (never regex) so attribute values can never break markup.
+ */
+export function markdownToPreviewHtml(markdown) {
+  const safe = markdownToSafeHtml(markdown)
+  if (!safe || !safe.includes('<table') || typeof document === 'undefined') return safe
+  const template = document.createElement('template')
+  template.innerHTML = safe
+  const tables = template.content.querySelectorAll('table')
+  for (const table of tables) {
+    if (!table.parentNode) continue
+    const wrapper = document.createElement('div')
+    wrapper.className = 'w-full max-w-full overflow-x-auto'
+    table.parentNode.insertBefore(wrapper, table)
+    wrapper.appendChild(table)
+  }
+  return template.innerHTML
+}
+
+/** Unwrap a whole-document Markdown fence only if no inner closing fence breaks it. */
+export function unwrapWholeDocumentMarkdownFence(text) {
+  const trimmed = String(text || '').trim()
+  const fence = /^(`{3,}|~{3,})(?:markdown|md)[ \t]*\n([\s\S]*?)\n\1[ \t]*$/i.exec(trimmed)
+  if (!fence) return null
+  const fenceChar = fence[1][0]
+  const fenceLen = fence[1].length
+  const inner = fence[2]
+  const innerFenceRe = new RegExp(`^[ \\t]*${fenceChar === '`' ? '`' : '~'}{${fenceLen},}[ \\t]*$`, 'm')
+  if (innerFenceRe.test(inner)) return null
+  return inner
+}
+
 /** Normalize pasted Markdown source and unwrap a whole-document Markdown fence. */
 export function normalizePastedMarkdown(raw) {
   const text = String(raw || '').replace(/\r\n?/g, '\n')
-  const trimmed = text.trim()
-  const fence = /^(`{3,}|~{3,})(?:markdown|md)[ \t]*\n([\s\S]*?)\n\1[ \t]*$/i.exec(trimmed)
-  if (fence) return fence[2]
-  return text
+  const unwrapped = unwrapWholeDocumentMarkdownFence(text)
+  return unwrapped !== null ? unwrapped : text
 }
 
 const DIVIDER_LINE = /^[-*_](\s*[-*_]){2,}\s*$/
@@ -116,6 +194,10 @@ export function stripMarkdownForCount(markdown) {
   return markdown
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`[^`]+`/g, ' ')
+    .replace(/<img\b[^>]*>/gi, (tag) => {
+      const altMatch = /\balt=(?:"([^"]*)"|'([^']*)')/i.exec(tag)
+      return altMatch ? ` ${altMatch[1] || altMatch[2] || ''} ` : ' '
+    })
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/^\s*[-*+]\s+\[[ xX]\]\s+/gm, '')
     .replace(/^\s*[-*+]\s+/gm, '')
@@ -140,7 +222,7 @@ export function countWordsFromMarkdown(markdown) {
 }
 
 /**
- * Title derived from the first non-empty line that is not a divider.
+ * Title derived from the first non-empty line that is not a divider or image tag.
  * Headings keep their full text (minus markers and a trailing period);
  * plain lines keep the first four words and are capped at maxLen with "...".
  * Returns an empty string when there is nothing to derive.
@@ -149,16 +231,19 @@ export function titleFromMarkdown(markdown, maxLen = 32) {
   const lines = (markdown || '').split('\n')
   let first = ''
   for (const raw of lines) {
-    const line = raw.trim()
-    if (line.length > 0 && !DIVIDER_LINE.test(line) && !FENCE_LINE.test(line)) {
-      first = line
+    const cleaned = raw
+      .replace(/<img\b[^>]*>/gi, '')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .trim()
+    if (cleaned.length > 0 && !DIVIDER_LINE.test(cleaned) && !FENCE_LINE.test(cleaned)) {
+      first = cleaned
       break
     }
   }
   if (!first) return ''
   const unwrapped = first
-    .replace(/\+\+([^+\n]+?)\+\+/g, '$1')
-    .replace(/==([^=\n]+?)==/g, '$1')
+    .replace(/\+\+((?:[^+\n]|\+(?!\+))+?)\+\+/g, '$1')
+    .replace(/==((?:[^=\n]|=(?!=))+?)==/g, '$1')
   if (/^#{1,6}/.test(unwrapped)) {
     return unwrapped
       .replace(/^#{1,6}\s*/, '')

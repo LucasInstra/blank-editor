@@ -56,6 +56,11 @@ function positionPlainImage(img, offset) {
     (parseFloat(parentStyle.paddingLeft) || 0) -
     (parseFloat(parentStyle.paddingRight) || 0)
   const imageWidth = img.getBoundingClientRect().width || img.naturalWidth || 0
+  if (!(imageWidth > 0)) {
+    img.style.marginLeft = ''
+    img.style.marginRight = ''
+    return
+  }
   const free = Math.max(0, contentWidth - imageWidth)
   img.style.marginLeft = `${Math.round(free * value)}px`
   img.style.marginRight = '0px'

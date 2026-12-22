@@ -1,4 +1,6 @@
 const SYNTAX = 'md-syntax'
+// Avoid running inline regexes over giant single lines (e.g. broken base64 image URIs).
+const MAX_INLINE_HIGHLIGHT_LEN = 12000
 
 function mergeClass(base, extra) {
   if (!base) return extra || ''
@@ -20,154 +22,206 @@ function isWordChar(ch) {
   return Boolean(ch) && /[\p{L}\p{N}]/u.test(ch)
 }
 
-const INLINE_RULES = [
-  {
-    name: 'code',
-    regex: /^(`+)([^`\n]*?)\1/,
-    render(tokens, match, base) {
-      pushToken(tokens, match[1], SYNTAX)
-      pushToken(tokens, match[2], mergeClass(base, 'md-code'))
-      pushToken(tokens, match[1], SYNTAX)
+// Sticky (/y) regexes match at exact lastIndex with zero substring allocations.
+const INLINE_RULES_BY_CHAR = {
+  '`': [
+    {
+      name: 'code',
+      regex: /(`+)([^`\n]*?)\1/y,
+      render(tokens, match, base) {
+        pushToken(tokens, match[1], SYNTAX)
+        pushToken(tokens, match[2], mergeClass(base, 'md-code'))
+        pushToken(tokens, match[1], SYNTAX)
+      },
     },
-  },
-  {
-    name: 'image',
-    regex: /^!\[([^\]\n]*)\]\(([^)\n]*)\)/,
-    render(tokens, match, base) {
-      pushToken(tokens, '![', SYNTAX)
-      pushToken(tokens, match[1], base)
-      pushToken(tokens, '](', SYNTAX)
-      pushToken(tokens, match[2], SYNTAX)
-      pushToken(tokens, ')', SYNTAX)
+  ],
+  '!': [
+    {
+      name: 'image',
+      regex: /!\[([^\]\n]*)\]\(([^)\n]*)\)/y,
+      render(tokens, match, base) {
+        pushToken(tokens, '![', SYNTAX)
+        pushToken(tokens, match[1], base)
+        pushToken(tokens, '](', SYNTAX)
+        pushToken(tokens, match[2], SYNTAX)
+        pushToken(tokens, ')', SYNTAX)
+      },
     },
-  },
-  {
-    name: 'link',
-    regex: /^\[([^\]\n]*)\]\(([^)\n]*)\)/,
-    render(tokens, match, base, tokenize) {
-      pushToken(tokens, '[', SYNTAX)
-      tokenize(match[1], mergeClass(base, 'md-link'))
-      pushToken(tokens, '](', SYNTAX)
-      pushToken(tokens, match[2], SYNTAX)
-      pushToken(tokens, ')', SYNTAX)
+  ],
+  '[': [
+    {
+      name: 'link',
+      regex: /\[([^\]\n]*)\]\(([^)\n]*)\)/y,
+      render(tokens, match, base, tokenize) {
+        pushToken(tokens, '[', SYNTAX)
+        tokenize(match[1], mergeClass(base, 'md-link'))
+        pushToken(tokens, '](', SYNTAX)
+        pushToken(tokens, match[2], SYNTAX)
+        pushToken(tokens, ')', SYNTAX)
+      },
     },
-  },
-  {
-    name: 'bold',
-    regex: /^(\*\*|__)(?=\S)([\s\S]*?\S)\1/,
-    allow(tail, index, source) {
-      if (tail.startsWith('__')) {
-        const before = source[index - 1]
-        const afterIndex = index + tail.indexOf('__', 2) + 2
-        if (isWordChar(before) || isWordChar(source[afterIndex])) return false
-      }
-      return true
+  ],
+  '*': [
+    {
+      name: 'bold',
+      regex: /(\*\*)(?=\S)([\s\S]*?\S)\1/y,
+      render(tokens, match, base, tokenize) {
+        pushToken(tokens, match[1], SYNTAX)
+        tokenize(match[2], mergeClass(base, 'md-bold'))
+        pushToken(tokens, match[1], SYNTAX)
+      },
     },
-    render(tokens, match, base, tokenize) {
-      pushToken(tokens, match[1], SYNTAX)
-      tokenize(match[2], mergeClass(base, 'md-bold'))
-      pushToken(tokens, match[1], SYNTAX)
-    },
-  },
-  {
-    name: 'strike',
-    regex: /^~~(?=\S)([\s\S]*?\S)~~/,
-    render(tokens, match, base, tokenize) {
-      pushToken(tokens, '~~', SYNTAX)
-      tokenize(match[1], mergeClass(base, 'md-strike'))
-      pushToken(tokens, '~~', SYNTAX)
-    },
-  },
-  {
-    name: 'underline',
-    regex: /^\+\+(?=\S)([\s\S]*?\S)\+\+/,
-    render(tokens, match, base, tokenize) {
-      pushToken(tokens, '++', SYNTAX)
-      tokenize(match[1], mergeClass(base, 'md-underline'))
-      pushToken(tokens, '++', SYNTAX)
-    },
-  },
-  {
-    name: 'highlight',
-    regex: /^==(?=\S)([\s\S]*?\S)==/,
-    render(tokens, match, base, tokenize) {
-      pushToken(tokens, '==', SYNTAX)
-      tokenize(match[1], mergeClass(base, 'md-highlight'))
-      pushToken(tokens, '==', SYNTAX)
-    },
-  },
-  {
-    name: 'italic',
-    regex: /^(\*|_)(?=\S)([\s\S]*?\S)\1/,
-    allow(tail, index, source) {
-      const marker = tail[0]
-      if (marker === '*') {
-        if (tail.startsWith('**')) return false
-        const close = tail.indexOf('*', 1)
-        if (close > 0 && tail[close + 1] === '*') return false
+    {
+      name: 'italic',
+      regex: /(\*)(?=\S)([^\n]*?\S)\1/y,
+      allow(match, index, source) {
+        if (source.startsWith('**', index)) return false
+        const afterIndex = index + match[0].length
+        if (source[afterIndex] === '*') return false
         return true
-      }
-      if (tail.startsWith('__')) return false
-      if (isWordChar(source[index - 1])) return false
-      const close = tail.indexOf('_', 1)
-      if (close < 0) return false
-      if (isWordChar(source[index + close + 1])) return false
-      return true
+      },
+      render(tokens, match, base, tokenize) {
+        pushToken(tokens, match[1], SYNTAX)
+        tokenize(match[2], mergeClass(base, 'md-italic'))
+        pushToken(tokens, match[1], SYNTAX)
+      },
     },
-    render(tokens, match, base, tokenize) {
-      pushToken(tokens, match[1], SYNTAX)
-      tokenize(match[2], mergeClass(base, 'md-italic'))
-      pushToken(tokens, match[1], SYNTAX)
+  ],
+  _: [
+    {
+      name: 'bold',
+      regex: /(__)(?=\S)([\s\S]*?\S)\1/y,
+      allow(match, index, source) {
+        const before = source[index - 1]
+        const after = source[index + match[0].length]
+        return !isWordChar(before) && !isWordChar(after)
+      },
+      render(tokens, match, base, tokenize) {
+        pushToken(tokens, match[1], SYNTAX)
+        tokenize(match[2], mergeClass(base, 'md-bold'))
+        pushToken(tokens, match[1], SYNTAX)
+      },
     },
-  },
-  {
-    name: 'html',
-    regex: /^<\/?[a-zA-Z][^>\n]*>/,
-    render(tokens, match) {
-      pushToken(tokens, match[0], SYNTAX)
+    {
+      name: 'italic',
+      regex: /(_)(?=\S)([^\n]*?\S)\1/y,
+      allow(match, index, source) {
+        if (source.startsWith('__', index)) return false
+        const before = source[index - 1]
+        const after = source[index + match[0].length]
+        return !isWordChar(before) && !isWordChar(after)
+      },
+      render(tokens, match, base, tokenize) {
+        pushToken(tokens, match[1], SYNTAX)
+        tokenize(match[2], mergeClass(base, 'md-italic'))
+        pushToken(tokens, match[1], SYNTAX)
+      },
     },
-  },
-]
+  ],
+  '~': [
+    {
+      name: 'strike',
+      regex: /~~(?=\S)([\s\S]*?\S)~~/y,
+      render(tokens, match, base, tokenize) {
+        pushToken(tokens, '~~', SYNTAX)
+        tokenize(match[1], mergeClass(base, 'md-strike'))
+        pushToken(tokens, '~~', SYNTAX)
+      },
+    },
+  ],
+  '+': [
+    {
+      name: 'underline',
+      regex: /\+\+(?=\S)([\s\S]*?\S)\+\+/y,
+      render(tokens, match, base, tokenize) {
+        pushToken(tokens, '++', SYNTAX)
+        tokenize(match[1], mergeClass(base, 'md-underline'))
+        pushToken(tokens, '++', SYNTAX)
+      },
+    },
+  ],
+  '=': [
+    {
+      name: 'highlight',
+      regex: /==(?=\S)([\s\S]*?\S)==/y,
+      render(tokens, match, base, tokenize) {
+        pushToken(tokens, '==', SYNTAX)
+        tokenize(match[1], mergeClass(base, 'md-highlight'))
+        pushToken(tokens, '==', SYNTAX)
+      },
+    },
+  ],
+  '<': [
+    {
+      name: 'html',
+      regex: /<\/?[a-zA-Z][^>\n]*>/y,
+      render(tokens, match) {
+        pushToken(tokens, match[0], SYNTAX)
+      },
+    },
+  ],
+}
 
 function tokenizeInline(text, base = '', tokens = []) {
+  if (!text) return tokens
+  if (text.length > MAX_INLINE_HIGHLIGHT_LEN) {
+    // Fast-path complete image/HTML-image lines (e.g. embedded base64 images).
+    if (
+      (text.startsWith('![') && text.endsWith(')')) ||
+      (text.startsWith('<img') && text.endsWith('>'))
+    ) {
+      pushToken(tokens, text, SYNTAX)
+      return tokens
+    }
+    pushToken(tokens, text, base)
+    return tokens
+  }
   let index = 0
-  let plain = ''
-  const flushPlain = () => {
-    if (plain) {
-      pushToken(tokens, plain, base)
-      plain = ''
+  let plainStart = 0
+  const flushPlain = (end) => {
+    if (end > plainStart) {
+      pushToken(tokens, text.slice(plainStart, end), base)
     }
   }
   while (index < text.length) {
-    const tail = text.slice(index)
+    const rules = INLINE_RULES_BY_CHAR[text[index]]
     let matched = false
-    for (const rule of INLINE_RULES) {
-      const match = rule.regex.exec(tail)
-      if (!match) continue
-      if (rule.allow && !rule.allow(tail, index, text)) continue
-      flushPlain()
-      rule.render(tokens, match, base, (inner, innerBase) => {
-        tokenizeInline(inner, innerBase, tokens)
-      })
-      index += match[0].length
-      matched = true
-      break
+    if (rules) {
+      for (const rule of rules) {
+        rule.regex.lastIndex = index
+        const match = rule.regex.exec(text)
+        if (!match) continue
+        if (rule.allow && !rule.allow(match, index, text)) continue
+        flushPlain(index)
+        rule.render(tokens, match, base, (inner, innerBase) => {
+          tokenizeInline(inner, innerBase, tokens)
+        })
+        index += match[0].length
+        plainStart = index
+        matched = true
+        break
+      }
     }
-    if (!matched) {
-      plain += text[index]
-      index += 1
-    }
+    if (!matched) index += 1
   }
-  flushPlain()
+  flushPlain(text.length)
   return tokens
 }
 
 const HEADING_RE = /^(\s{0,3})(#{1,6})([ \t]+)(.*)$/
 const QUOTE_RE = /^(\s*(?:>\s?)+)(.*)$/
 const LIST_RE = /^(\s*)([-*+]|\d+[.)])([ \t]+)(\[[ xX]\][ \t]+)?(.*)$/
-const RULE_RE = /^\s*(?:([-*_])\s*){3,}$/
-const FENCE_RE = /^\s*(`{3,}|~{3,})(.*)$/
+const RULE_RE = /^\s{0,3}(?:(-\s*){3,}|(\*\s*){3,}|(_\s*){3,})$/
+const FENCE_RE = /^\s{0,3}(`{3,}|~{3,})(.*)$/
 const TABLE_SEPARATOR_RE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$/
+
+function isOpeningFence(fenceMatch) {
+  if (!fenceMatch) return false
+  // Per CommonMark, a backtick fence info string cannot contain backticks
+  // (so single-line inline code like ```code``` does not open a fenced block).
+  if (fenceMatch[1][0] === '`' && fenceMatch[2].includes('`')) return false
+  return true
+}
 
 function tokenizeTableLine(line, tokens) {
   const parts = line.split('|')
@@ -242,7 +296,7 @@ export function tokenizeMarkdown(source) {
       ) {
         fence = null
       }
-    } else if (fenceMatch) {
+    } else if (isOpeningFence(fenceMatch)) {
       pushToken(tokens, line, SYNTAX)
       fence = fenceMatch[1]
     } else {
