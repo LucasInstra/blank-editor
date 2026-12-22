@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { ArrowLeft } from 'lucide-react'
+import { useStoredTheme } from '../lib/theme'
 
 const REPO_URL = 'https://github.com/LucasInstra/blank-editor'
 const LAST_UPDATED = 'December 15, 2026'
@@ -27,34 +28,6 @@ const PAGES = {
     path: '/terms',
     description: 'The rules for using Padly, your local-first writing app and optional cloud sync.',
   },
-}
-
-/**
- * Follow the saved Padly theme ("light", "dark" or "system") on standalone
- * pages, and react to system theme changes while the choice is "system".
- */
-function usePadlyTheme() {
-  useEffect(() => {
-    const root = document.documentElement
-    const media =
-      typeof window !== 'undefined' && window.matchMedia
-        ? window.matchMedia('(prefers-color-scheme: dark)')
-        : null
-    const apply = () => {
-      let theme = null
-      try {
-        theme = window.localStorage.getItem('blank-editor-theme')
-      } catch {
-        // Storage may be unavailable; fall back to the system preference.
-      }
-      const dark =
-        theme === 'dark' || ((!theme || theme === 'system') && Boolean(media?.matches))
-      root.classList.toggle('dark', dark)
-    }
-    apply()
-    media?.addEventListener?.('change', apply)
-    return () => media?.removeEventListener?.('change', apply)
-  }, [])
 }
 
 function Section({ title, children }) {
@@ -389,7 +362,7 @@ function TermsContent() {
 export default function LegalPage({ page }) {
   const config = PAGES[page] || PAGES.privacy
 
-  usePadlyTheme()
+  useStoredTheme()
 
   useEffect(() => {
     document.title = `${config.title} · Padly`

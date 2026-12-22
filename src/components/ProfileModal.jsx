@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { compressImageFileToDataUrl } from '../lib/imageCompress'
@@ -14,15 +14,28 @@ export default function ProfileModal({ onClose }) {
   const accountUser = useStore((s) => s.accountUser)
   const accountProfiles = useStore((s) => s.accountProfiles)
   const setAccountProfile = useStore((s) => s.setAccountProfile)
+  const [targetAccountId] = useState(() => accountUser?.id || null)
   const signedInProfile = resolveAccountProfile(accountUser, accountProfiles)
-  const signedIn = Boolean(accountUser)
+  const signedIn = Boolean(targetAccountId)
   const [name, setName] = useState(signedInProfile ? signedInProfile.name : profileName || '')
-  const [avatar, setAvatar] = useState(signedInProfile ? signedInProfile.avatar : profileAvatar || null)
+  const [avatar, setAvatar] = useState(
+    signedInProfile ? signedInProfile.avatar : profileAvatar || null
+  )
   const [busy, setBusy] = useState(false)
+  const [uploadError, setUploadError] = useState('')
   const fileRef = useRef(null)
+  const mountedRef = useRef(true)
   const dialogRef = useModalFocus(onClose)
 
-  const fallbackName = signedIn ? accountUser.login || 'Account' : t('profile.localPlaceholder')
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  const fallbackName = signedIn
+    ? accountUser?.login || t('profile.accountPlaceholder')
+    : t('profile.localPlaceholder')
   const display = name.trim() || fallbackName
 
   const handleFile = async (e) => {
@@ -30,20 +43,28 @@ export default function ProfileModal({ onClose }) {
     e.target.value = ''
     if (!file || !file.type.startsWith('image/')) return
     setBusy(true)
+    setUploadError('')
     try {
       const dataUrl = await compressImageFileToDataUrl(file, { maxEdge: 256, quality: 0.85 })
-      setAvatar(dataUrl)
+      if (mountedRef.current) setAvatar(dataUrl)
     } catch (err) {
       console.error('Avatar upload failed', err)
+      if (mountedRef.current) setUploadError(t('profile.avatarError'))
     } finally {
-      setBusy(false)
+      if (mountedRef.current) setBusy(false)
     }
   }
 
   const save = (e) => {
     e.preventDefault()
-    if (signedIn) setAccountProfile({ name: name.trim(), avatar })
-    else setProfile({ name: name.trim(), avatar })
+    if (busy) return
+    if (signedIn) {
+      if (useStore.getState().accountUser?.id === targetAccountId) {
+        setAccountProfile({ name: name.trim(), avatar })
+      }
+    } else {
+      setProfile({ name: name.trim(), avatar })
+    }
     onClose()
   }
 
@@ -74,7 +95,7 @@ export default function ProfileModal({ onClose }) {
             type="button"
             onClick={onClose}
             aria-label={t('common.close')}
-            className="-mr-1 rounded-md p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 sm:mr-0 sm:p-1 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            className="-mr-1 rounded-md p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 sm:mr-0 sm:p-1 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
           >
             <X size={17} />
           </button>
@@ -92,20 +113,46 @@ export default function ProfileModal({ onClose }) {
               className="hidden"
               onChange={handleFile}
             />
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              disabled={busy}
-              aria-label={t('profile.changeAvatar')}
-              className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-zinc-200 bg-zinc-100 text-sm font-medium text-zinc-500 transition hover:opacity-90 sm:h-9 sm:w-9 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-            >
-              {avatar ? (
-                <img src={avatar} alt="" className="h-full w-full object-cover" />
-              ) : (
-                <span aria-hidden="true">{display.slice(0, 1).toUpperCase()}</span>
+            <div className="flex items-center gap-2.5">
+              {avatar && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setAvatar(null)
+                    setUploadError('')
+                  }}
+                  className="text-xs font-medium text-zinc-500 transition-colors hover:text-red-600 disabled:opacity-50 dark:text-zinc-400 dark:hover:text-red-400"
+                >
+                  {t('profile.removeAvatar')}
+                </button>
               )}
-            </button>
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                disabled={busy}
+                aria-label={t('profile.changeAvatar')}
+                className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-zinc-200 bg-zinc-100 text-sm font-medium text-zinc-500 transition hover:opacity-90 disabled:opacity-50 sm:h-9 sm:w-9 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+              >
+                {avatar ? (
+                  <img
+                    src={avatar}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span aria-hidden="true">{display.slice(0, 1).toUpperCase()}</span>
+                )}
+              </button>
+            </div>
           </div>
+
+          {uploadError && (
+            <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+              {uploadError}
+            </p>
+          )}
 
           <label className="flex items-center justify-between gap-3">
             <span className="shrink-0 text-sm font-medium text-zinc-700 dark:text-zinc-100">
@@ -117,7 +164,7 @@ export default function ProfileModal({ onClose }) {
               onChange={(e) => setName(e.target.value)}
               placeholder={
                 signedIn
-                  ? accountUser.name?.trim() || accountUser.login || t('profile.accountPlaceholder')
+                  ? accountUser?.name?.trim() || accountUser?.login || t('profile.accountPlaceholder')
                   : t('profile.localPlaceholder')
               }
               maxLength={50}
@@ -136,7 +183,8 @@ export default function ProfileModal({ onClose }) {
           </button>
           <button
             type="submit"
-            className="rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 sm:py-2 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200"
+            disabled={busy}
+            className="rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 sm:py-2 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200"
           >
             {t('common.save')}
           </button>

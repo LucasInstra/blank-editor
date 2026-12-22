@@ -220,7 +220,7 @@
   }
 
   .prose-editor code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.9em;
   }
 
@@ -337,6 +337,13 @@
     z-index: 2;
   }
 
+  @media (pointer: coarse) {
+    .ProseMirror [data-resize-handle] {
+      width: 22px;
+      height: 22px;
+    }
+  }
+
   .dark .ProseMirror [data-resize-handle] {
     background: #18181b;
     border-color: #60a5fa;
@@ -377,7 +384,8 @@
   }
 
   .prose-editor p.is-editor-empty:first-child::before {
-    color: #d4d4d8;
+    color: #71717a;
+    opacity: 0.65;
     content: attr(data-placeholder);
     float: left;
     height: 0;
@@ -385,11 +393,13 @@
   }
 
   .dark .prose-editor p.is-editor-empty:first-child::before {
-    color: #52525b;
+    color: #a1a1aa;
+    opacity: 0.6;
   }
 
   .dark .editor-source::placeholder {
-    color: #52525b;
+    color: #a1a1aa;
+    opacity: 0.6;
   }
 
   .prose-editor.preview-content {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Copy, ExternalLink, Globe, Link2, RefreshCw, Trash2 } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { titleFromMarkdown } from '../lib/markdown'
@@ -23,15 +23,37 @@ export default function ShareLinkControls({ page, onOpenAccount, onToast }) {
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [loadError, setLoadError] = useState(false)
+  const [reloadNonce, setReloadNonce] = useState(0)
 
   const pageId = page?.id
   const signedIn = Boolean(accountUser)
+  const mountedRef = useRef(true)
+  const activePageIdRef = useRef(pageId)
+  const shareRef = useRef(share)
 
   useEffect(() => {
-    if (!cloudAvailable || !signedIn || !pageId) return undefined
+    activePageIdRef.current = pageId
+  }, [pageId])
+
+  useEffect(() => {
+    shareRef.current = share
+  }, [share])
+
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    setShare(null)
+    setLoadError(false)
+    if (!cloudAvailable || !signedIn || !pageId) {
+      setLoading(false)
+      return undefined
+    }
     let cancelled = false
     setLoading(true)
-    setLoadError(false)
     getPageShare(pageId)
       .then((data) => {
         if (!cancelled) setShare(data?.share || null)
@@ -45,7 +67,9 @@ export default function ShareLinkControls({ page, onOpenAccount, onToast }) {
     return () => {
       cancelled = true
     }
-  }, [cloudAvailable, signedIn, pageId])
+  }, [cloudAvailable, signedIn, pageId, reloadNonce])
+
+  const retryLoad = useCallback(() => setReloadNonce((n) => n + 1), [])
 
   if (!cloudAvailable || !authEnabled) return null
 
@@ -55,16 +79,19 @@ export default function ShareLinkControls({ page, onOpenAccount, onToast }) {
 
   const publish = async () => {
     if (!pageId || busy) return
+    const targetPageId = pageId
+    const hadShare = Boolean(shareRef.current)
     setBusy(true)
     setLoadError(false)
     try {
-      const data = await publishPageShare(pageId, { title: shareTitle, content: shareContent })
+      const data = await publishPageShare(targetPageId, { title: shareTitle, content: shareContent })
+      if (!mountedRef.current || activePageIdRef.current !== targetPageId) return
       setShare(data.share)
-      onToast?.(share ? t('share.updated') : t('share.created'))
+      onToast?.(hadShare ? t('share.updated') : t('share.created'))
     } catch (err) {
-      onToast?.(err?.message || t('share.publishFailed'))
+      if (mountedRef.current) onToast?.(err?.message || t('share.publishFailed'))
     } finally {
-      setBusy(false)
+      if (mountedRef.current) setBusy(false)
     }
   }
 
@@ -81,15 +108,17 @@ export default function ShareLinkControls({ page, onOpenAccount, onToast }) {
 
   const unpublish = async () => {
     if (!pageId || busy) return
+    const targetPageId = pageId
     setBusy(true)
     try {
-      await unpublishPageShare(pageId)
+      await unpublishPageShare(targetPageId)
+      if (!mountedRef.current || activePageIdRef.current !== targetPageId) return
       setShare(null)
       onToast?.(t('share.removed'))
     } catch (err) {
-      onToast?.(err?.message || t('share.removeFailed'))
+      if (mountedRef.current) onToast?.(err?.message || t('share.removeFailed'))
     } finally {
-      setBusy(false)
+      if (mountedRef.current) setBusy(false)
     }
   }
 
@@ -105,26 +134,31 @@ export default function ShareLinkControls({ page, onOpenAccount, onToast }) {
             onOpenAccount?.()
           }}
         >
-          <Globe size={16} className="text-zinc-400 dark:text-zinc-500" />
+          <Globe size={16} className="text-zinc-500 dark:text-zinc-400" />
           <span>{t('share.signInToPublish')}</span>
         </button>
       ) : loading ? (
-        <div className={`${mutedRowClass} text-zinc-400 dark:text-zinc-500`}>
+        <div className={`${mutedRowClass} text-zinc-500 dark:text-zinc-400`}>
           <Link2 size={16} />
           <span>{t('share.checking')}</span>
         </div>
       ) : loadError ? (
-        <div className={`${mutedRowClass} text-zinc-400 dark:text-zinc-500`}>
-          <Link2 size={16} />
+        <button
+          type="button"
+          role="menuitem"
+          onClick={retryLoad}
+          className={`${rowClass} text-zinc-500 dark:text-zinc-400`}
+        >
+          <RefreshCw size={15} />
           <span>{t('share.unavailable')}</span>
-        </div>
+        </button>
       ) : share ? (
         <>
-          <div className="truncate px-3 pb-1 text-xs text-zinc-400 dark:text-zinc-500">
+          <div className="truncate px-3 pb-1 text-xs text-zinc-500 dark:text-zinc-400">
             {publicShareUrl(share.slug)}
           </div>
           <button type="button" role="menuitem" className={rowClass} onClick={copyLink}>
-            <Copy size={16} className="text-zinc-400 dark:text-zinc-500" />
+            <Copy size={16} className="text-zinc-500 dark:text-zinc-400" />
             <span>{t('share.copy')}</span>
           </button>
           <a
@@ -135,7 +169,7 @@ export default function ShareLinkControls({ page, onOpenAccount, onToast }) {
             className={rowClass}
             onClick={() => onToast?.(t('share.opened'))}
           >
-            <ExternalLink size={16} className="text-zinc-400 dark:text-zinc-500" />
+            <ExternalLink size={16} className="text-zinc-500 dark:text-zinc-400" />
             <span>{t('share.open')}</span>
           </a>
           <button
@@ -145,7 +179,10 @@ export default function ShareLinkControls({ page, onOpenAccount, onToast }) {
             disabled={busy}
             onClick={publish}
           >
-            <RefreshCw size={16} className={busy ? 'animate-spin text-zinc-400' : 'text-zinc-400 dark:text-zinc-500'} />
+            <RefreshCw
+              size={16}
+              className={busy ? 'animate-spin text-zinc-500' : 'text-zinc-500 dark:text-zinc-400'}
+            />
             <span>{t('share.update')}</span>
           </button>
           <button
@@ -161,7 +198,7 @@ export default function ShareLinkControls({ page, onOpenAccount, onToast }) {
         </>
       ) : (
         <button type="button" role="menuitem" className={rowClass} disabled={busy} onClick={publish}>
-          <Globe size={16} className="text-zinc-400 dark:text-zinc-500" />
+          <Globe size={16} className="text-zinc-500 dark:text-zinc-400" />
           <span>{busy ? t('share.publishing') : t('share.publish')}</span>
         </button>
       )}

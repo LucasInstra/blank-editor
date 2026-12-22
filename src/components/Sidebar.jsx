@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MoreHorizontal, Plus, Search } from 'lucide-react'
 import clsx from 'clsx'
@@ -9,7 +9,20 @@ import { registerEscape } from '../lib/escapeStack'
 import { useT } from '../lib/i18n'
 
 const ACCOUNT_MENU_ROW =
-  'flex w-full items-center rounded-md px-3 py-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800/60'
+  'flex w-full items-center rounded-md px-3 py-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 focus:bg-zinc-100 focus:outline-none dark:text-zinc-100 dark:hover:bg-zinc-800/60 dark:focus:bg-zinc-800/60'
+
+function isMobileViewport() {
+  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 767px)').matches)
+}
+
+function focusEditorSurface() {
+  requestAnimationFrame(() => {
+    const target = document.querySelector(
+      '.ProseMirror, textarea[data-testid="markdown-source"], textarea.editor-source'
+    )
+    if (target instanceof HTMLElement) target.focus()
+  })
+}
 
 export default function Sidebar({
   onExportPage,
@@ -43,6 +56,7 @@ export default function Sidebar({
   const [dropTarget, setDropTarget] = useState(null)
   const inputRef = useRef(null)
   const listRef = useRef(null)
+  const pageMenuPortalRef = useRef(null)
 
   useEffect(() => {
     if (editingPageId && inputRef.current) {
@@ -52,24 +66,30 @@ export default function Sidebar({
   }, [editingPageId])
 
   useEffect(() => {
-    if (!menu) return
-    const close = () => setMenu(null)
-    window.addEventListener('resize', close)
-    window.addEventListener('scroll', close, true)
+    if (!menu) return undefined
+    const closeOnResize = () => setMenu(null)
+    const closeOnExternalScroll = (e) => {
+      if (pageMenuPortalRef.current?.contains(e.target)) return
+      setMenu(null)
+    }
+    window.addEventListener('resize', closeOnResize)
+    window.addEventListener('scroll', closeOnExternalScroll, true)
     return () => {
-      window.removeEventListener('resize', close)
-      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', closeOnResize)
+      window.removeEventListener('scroll', closeOnExternalScroll, true)
     }
   }, [menu])
 
   // Escape closes sidebar menus and inline rename before lower layers.
   useEffect(() => {
-    if (!menu && !accountMenu) return undefined
-    return registerEscape(() => {
-      if (menu) setMenu(null)
-      else setAccountMenu(false)
-    })
-  }, [menu, accountMenu])
+    if (!menu) return undefined
+    return registerEscape(() => setMenu(null))
+  }, [menu])
+
+  useEffect(() => {
+    if (!accountMenu) return undefined
+    return registerEscape(() => setAccountMenu(false))
+  }, [accountMenu])
 
   useEffect(() => {
     if (!editingPageId) return undefined
@@ -79,19 +99,27 @@ export default function Sidebar({
     })
   }, [editingPageId])
 
-  const pinned = []
-  const unpinned = []
-  for (const page of pages) {
-    if (isEmptyDraftPage(page)) continue
-    if (page.pinnedAt) pinned.push(page)
-    else unpinned.push(page)
-  }
-  unpinned.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+  const { pinned, unpinned, visibleIds } = useMemo(() => {
+    const p = []
+    const u = []
+    for (const page of pages) {
+      if (isEmptyDraftPage(page)) continue
+      if (page.pinnedAt) p.push(page)
+      else u.push(page)
+    }
+    u.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+    return { pinned: p, unpinned: u, visibleIds: [...p, ...u].map((item) => item.id) }
+  }, [pages])
 
-  const hasListedPages = pinned.length > 0 || unpinned.length > 0
-  const visibleIds = [...pinned, ...unpinned].map((p) => p.id)
+  const hasListedPages = visibleIds.length > 0
 
   if (!isSidebarOpen) return null
+
+  const closeIfMobile = () => {
+    if (isMobileViewport() && useStore.getState().isSidebarOpen) {
+      toggleSidebar()
+    }
+  }
 
   const signedInProfile = resolveAccountProfile(accountUser, accountProfiles)
   const displayName = accountUser
@@ -99,6 +127,11 @@ export default function Sidebar({
     : profileName.trim() || t('common.localProfile')
   const displayAvatar = accountUser ? signedInProfile?.avatar || null : profileAvatar || null
   const isLocalProfile = !accountUser
+  const accountSubtitle = accountUser?.email
+    ? accountUser.email
+    : accountUser?.login
+      ? `@${accountUser.login}`
+      : ''
 
   const startEditing = (page) => {
     setEditingPageId(page.id)
@@ -112,31 +145,24 @@ export default function Sidebar({
     setEditTitle('')
   }
 
-  const cancelEditing = () => {
-    setEditingPageId(null)
-    setEditTitle('')
-  }
-
   const handleNewPage = () => {
     const active = pages.find((p) => p.id === activePageId)
     const reusesActiveDraft = isEmptyDraftPage(active)
     addPage()
-    if (reusesActiveDraft) {
-      requestAnimationFrame(() => {
-        const target = document.querySelector(
-          '.ProseMirror, textarea[data-testid="markdown-source"], textarea.editor-source'
-        )
-        target?.focus()
-      })
-    }
+    closeIfMobile()
+    if (reusesActiveDraft) focusEditorSurface()
   }
 
   const openRowMenu = (e, page) => {
     e.stopPropagation()
     const rect = e.currentTarget.getBoundingClientRect()
     const width = 176
+    const estimatedHeight = 280
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
-    const top = Math.min(rect.bottom + 4, window.innerHeight - 240)
+    const fitsBelow = rect.bottom + 4 + estimatedHeight <= window.innerHeight - 8
+    const top = fitsBelow
+      ? rect.bottom + 4
+      : Math.max(8, Math.min(rect.top - estimatedHeight - 4, window.innerHeight - estimatedHeight - 8))
     setMenu({ page, left, top: Math.max(8, top) })
   }
 
@@ -147,8 +173,10 @@ export default function Sidebar({
       e.preventDefault()
       const current = visibleIds.indexOf(activePageId)
       let next = current
-      if (e.key === 'ArrowDown') next = current === -1 ? 0 : Math.min(visibleIds.length - 1, current + 1)
-      else if (e.key === 'ArrowUp') next = current === -1 ? visibleIds.length - 1 : Math.max(0, current - 1)
+      if (e.key === 'ArrowDown')
+        next = current === -1 ? 0 : Math.min(visibleIds.length - 1, current + 1)
+      else if (e.key === 'ArrowUp')
+        next = current === -1 ? visibleIds.length - 1 : Math.max(0, current - 1)
       else if (e.key === 'Home') next = 0
       else if (e.key === 'End') next = visibleIds.length - 1
       if (next !== current) setActivePage(visibleIds[next])
@@ -156,10 +184,17 @@ export default function Sidebar({
     }
     if (e.key === 'Enter') {
       e.preventDefault()
-      handleNewPage()
+      if (activePageId && visibleIds.includes(activePageId)) {
+        closeIfMobile()
+        focusEditorSurface()
+      }
       return
     }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && activePageId) {
+    if (
+      (e.key === 'Delete' || e.key === 'Backspace') &&
+      activePageId &&
+      visibleIds.includes(activePageId)
+    ) {
       e.preventDefault()
       onRequestDelete?.(activePageId)
     }
@@ -189,15 +224,16 @@ export default function Sidebar({
     }
   }
 
+  const activeDescendantId =
+    activePageId && visibleIds.includes(activePageId) ? `sidebar-page-${activePageId}` : undefined
+
   const renderRow = (page) => {
     const isActive = page.id === activePageId
     const isEditing = editingPageId === page.id
+    const pageTitleLabel = page.title?.trim() || t('sidebar.pageTitleFallback')
     return (
       <div
         key={page.id}
-        id={`sidebar-page-${page.id}`}
-        role="option"
-        aria-selected={isActive}
         draggable={!isEditing}
         onDragStart={(e) => {
           setDragId(page.id)
@@ -212,12 +248,14 @@ export default function Sidebar({
           e.preventDefault()
           if (dropTarget !== page.id) setDropTarget(page.id)
         }}
-        onDrop={(e) => onRowDrop(e, page)}
-        onClick={() => {
-          if (!isEditing) setActivePage(page.id)
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget) && dropTarget === page.id) {
+            setDropTarget(null)
+          }
         }}
+        onDrop={(e) => onRowDrop(e, page)}
         className={clsx(
-          'group flex h-8 cursor-pointer items-center gap-1 rounded-lg px-2 text-sm transition-colors',
+          'group flex h-8 items-center gap-1 rounded-lg px-2 text-sm transition-colors',
           isActive
             ? 'bg-zinc-200/80 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
             : 'text-zinc-600 hover:bg-zinc-200/50 dark:text-zinc-400 dark:hover:bg-zinc-800/60',
@@ -236,10 +274,6 @@ export default function Sidebar({
                 e.preventDefault()
                 e.stopPropagation()
                 commitEditing()
-              } else if (e.key === 'Escape') {
-                e.preventDefault()
-                e.stopPropagation()
-                cancelEditing()
               }
             }}
             onBlur={commitEditing}
@@ -247,22 +281,29 @@ export default function Sidebar({
             className="min-w-0 flex-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-base text-zinc-900 outline-none focus:border-zinc-500 md:text-xs dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
           />
         ) : (
-          <span
-            className="min-w-0 flex-1 truncate"
-            title={page.title?.trim() || t('sidebar.pageTitleFallback')}
+          <div
+            id={`sidebar-page-${page.id}`}
+            role="option"
+            aria-selected={isActive}
+            onClick={() => {
+              setActivePage(page.id)
+              closeIfMobile()
+            }}
+            className="flex min-w-0 flex-1 cursor-pointer items-center py-1"
+            title={pageTitleLabel}
           >
-            {page.title?.trim() || t('sidebar.pageTitleFallback')}
-          </span>
+            <span className="min-w-0 flex-1 truncate">{pageTitleLabel}</span>
+          </div>
         )}
         {!isEditing && (
           <button
             type="button"
-            aria-label={t('sidebar.pageActions', {
-              title: page.title?.trim() || t('sidebar.pageTitleFallback'),
-            })}
+            aria-label={t('sidebar.pageActions', { title: pageTitleLabel })}
+            aria-haspopup="menu"
+            aria-expanded={menu?.page.id === page.id}
             onClick={(e) => openRowMenu(e, page)}
             className={clsx(
-              'flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-opacity hover:bg-zinc-300/60 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200',
+              'flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-500 transition-opacity hover:bg-zinc-300/60 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-200',
               menu?.page.id === page.id
                 ? 'opacity-100'
                 : 'opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:focus-visible:opacity-100'
@@ -304,10 +345,10 @@ export default function Sidebar({
 
           {!hasListedPages ? (
             <div>
-              <div className="px-2 pb-1 text-xs text-zinc-400 dark:text-zinc-500">
+              <div className="px-2 pb-1 text-xs text-zinc-500 dark:text-zinc-400">
                 {t('sidebar.pages')}
               </div>
-              <p className="px-2 py-1 text-xs text-zinc-400 dark:text-zinc-500">
+              <p className="px-2 py-1 text-xs text-zinc-500 dark:text-zinc-400">
                 {t('sidebar.emptyPages')}
               </p>
             </div>
@@ -316,9 +357,10 @@ export default function Sidebar({
               ref={listRef}
               role="listbox"
               aria-label={t('sidebar.pages')}
+              aria-activedescendant={activeDescendantId}
               tabIndex={0}
               onKeyDown={handleListKeyDown}
-              className="flex flex-col gap-3 rounded-md outline-none"
+              className="flex flex-col gap-3 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
               {(pinned.length > 0 || (dragId && unpinned.length > 0)) && (
                 <section
@@ -333,13 +375,13 @@ export default function Sidebar({
                     if (draggedPage && !draggedPage.pinnedAt) pinPage(draggedPage.id)
                   }}
                 >
-                  <div className="px-2 pb-1 text-xs text-zinc-400 dark:text-zinc-500">
+                  <div className="px-2 pb-1 text-xs text-zinc-500 dark:text-zinc-400">
                     {t('sidebar.pinned')}
                   </div>
                   {pinned.length > 0 ? (
                     <div className="space-y-px">{pinned.map((page) => renderRow(page))}</div>
                   ) : (
-                    <div className="mx-1 rounded-lg border border-dashed border-zinc-300 px-2 py-2 text-xs text-zinc-400 dark:border-zinc-700 dark:text-zinc-500">
+                    <div className="mx-1 rounded-lg border border-dashed border-zinc-300 px-2 py-2 text-xs text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
                       {t('sidebar.dropToPin')}
                     </div>
                   )}
@@ -358,11 +400,11 @@ export default function Sidebar({
                   if (draggedPage?.pinnedAt) unpinPage(draggedPage.id)
                 }}
               >
-                <div className="px-2 pb-1 text-xs text-zinc-400 dark:text-zinc-500">
+                <div className="px-2 pb-1 text-xs text-zinc-500 dark:text-zinc-400">
                   {t('sidebar.pages')}
                 </div>
                 {unpinned.length === 0 ? (
-                  <p className="h-8 px-2 text-xs leading-8 text-zinc-400 dark:text-zinc-500">
+                  <p className="h-8 px-2 text-xs leading-8 text-zinc-500 dark:text-zinc-400">
                     {pinned.length > 0
                       ? t('sidebar.emptyPinnedDrop')
                       : t('sidebar.emptyPages')}
@@ -424,11 +466,11 @@ export default function Sidebar({
                     <div className="truncate text-xs font-semibold text-zinc-700 dark:text-zinc-200">
                       {isLocalProfile ? t('common.localProfile') : displayName}
                     </div>
-                    <div className="mt-0.5 truncate text-[11px] text-zinc-400 dark:text-zinc-500">
-                      {isLocalProfile
-                        ? t('sidebar.storedBrowserOnly')
-                        : accountUser?.email || `@${accountUser?.login || ''}`}
-                    </div>
+                    {(isLocalProfile || accountSubtitle) && (
+                      <div className="mt-0.5 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {isLocalProfile ? t('sidebar.storedBrowserOnly') : accountSubtitle}
+                      </div>
+                    )}
                   </div>
                   <div className="my-1 h-px bg-zinc-100 dark:bg-zinc-800" aria-hidden />
                   <button
@@ -437,6 +479,7 @@ export default function Sidebar({
                     className={ACCOUNT_MENU_ROW}
                     onClick={() => {
                       setAccountMenu(false)
+                      closeIfMobile()
                       onOpenAccount?.()
                     }}
                   >
@@ -462,7 +505,10 @@ export default function Sidebar({
             type="button"
             aria-label={t('sidebar.search')}
             title={t('sidebar.search')}
-            onClick={() => onOpenSearch?.()}
+            onClick={() => {
+              closeIfMobile()
+              onOpenSearch?.()
+            }}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
           >
             <Search size={17} />
@@ -480,6 +526,7 @@ export default function Sidebar({
               onClick={() => setMenu(null)}
             />
             <div
+              ref={pageMenuPortalRef}
               className="fixed z-[56]"
               style={{
                 top: menu.top,
@@ -496,7 +543,10 @@ export default function Sidebar({
                   menu.page.pinnedAt ? unpinPage(menu.page.id) : pinPage(menu.page.id)
                 }
                 onRename={() => startEditing(menu.page)}
-                onHistory={() => onOpenHistory?.(menu.page.id)}
+                onHistory={() => {
+                  closeIfMobile()
+                  onOpenHistory?.(menu.page.id)
+                }}
                 onExport={(format, page) => onExportPage?.(format, page)}
                 onDelete={() => onRequestDelete?.(menu.page.id)}
               />

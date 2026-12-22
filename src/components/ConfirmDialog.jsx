@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { useModalFocus } from '../lib/useModalFocus'
 import { useT } from '../lib/i18n'
@@ -13,13 +13,16 @@ export function ConfirmDialog({
   onCancel,
 }) {
   const t = useT()
+  const titleId = useId()
+  const descId = useId()
   const dialogRef = useModalFocus(onCancel)
   return (
     <div
       className="fixed inset-0 z-[110] flex items-center justify-center p-4"
-      role="dialog"
+      role={tone === 'danger' ? 'alertdialog' : 'dialog'}
       aria-modal="true"
-      aria-label={title}
+      aria-labelledby={titleId}
+      aria-describedby={message ? descId : undefined}
     >
       <button
         type="button"
@@ -32,9 +35,13 @@ export function ConfirmDialog({
         tabIndex={-1}
         className="relative max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
       >
-        <h2 className="break-words text-base font-semibold text-zinc-900 dark:text-zinc-50">{title}</h2>
+        <h2 id={titleId} className="break-words text-base font-semibold text-zinc-900 dark:text-zinc-50">
+          {title}
+        </h2>
         {message && (
-          <p className="mt-2 break-words text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">{message}</p>
+          <p id={descId} className="mt-2 break-words text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
+            {message}
+          </p>
         )}
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button
@@ -73,6 +80,7 @@ export function PromptDialog({
   onCancel,
 }) {
   const t = useT()
+  const titleId = useId()
   const [value, setValue] = useState(initialValue)
   const inputRef = useRef(null)
   const dialogRef = useModalFocus(onCancel)
@@ -92,12 +100,24 @@ export function PromptDialog({
     onConfirm(trimmed)
   }
 
+  const inputEl = (
+    <input
+      ref={inputRef}
+      type="text"
+      value={value}
+      aria-label={label ? undefined : title}
+      onChange={(e) => setValue(e.target.value)}
+      placeholder={placeholder}
+      className="mt-1 w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-base text-zinc-900 outline-none focus:border-zinc-400 sm:py-1.5 sm:text-sm dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-100"
+    />
+  )
+
   return (
     <div
       className="fixed inset-0 z-[110] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-labelledby={titleId}
     >
       <button
         type="button"
@@ -111,19 +131,16 @@ export function PromptDialog({
         onSubmit={submit}
         className="relative max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl outline-none dark:border-zinc-800 dark:bg-zinc-900"
       >
-        <h2 className="break-words text-base font-semibold text-zinc-900 dark:text-zinc-50">{title}</h2>
-        {label && (
+        <h2 id={titleId} className="break-words text-base font-semibold text-zinc-900 dark:text-zinc-50">
+          {title}
+        </h2>
+        {label ? (
           <label className="mt-3 block text-xs text-zinc-500 dark:text-zinc-400">
             {label}
-            <input
-              ref={inputRef}
-              type="text"
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              placeholder={placeholder}
-              className="mt-1 w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-base text-zinc-900 outline-none focus:border-zinc-400 sm:py-1.5 sm:text-sm dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-100"
-            />
+            {inputEl}
           </label>
+        ) : (
+          <div className="mt-3">{inputEl}</div>
         )}
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button

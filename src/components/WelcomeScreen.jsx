@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useStore } from '../store/useStore'
 import { useModalFocus } from '../lib/useModalFocus'
+import { registerEscape } from '../lib/escapeStack'
 import { useT } from '../lib/i18n'
 
 function infoFor(t) {
@@ -14,11 +15,6 @@ function infoFor(t) {
       title: t('welcome.updatesTitle'),
       label: t('welcome.updates'),
       body: t('welcome.updatesBody'),
-    },
-    terms: {
-      title: t('welcome.termsTitle'),
-      label: t('welcome.terms'),
-      body: t('welcome.termsBody'),
     },
   }
 }
@@ -67,19 +63,31 @@ export default function WelcomeScreen() {
   const [infoKey, setInfoKey] = useState(null)
   const INFO = infoFor(t)
 
-  const startWriting = () => {
+  const startWriting = useCallback(() => {
     completeWelcome()
     requestAnimationFrame(() => {
-      const editor = document.querySelector('.ProseMirror')
+      const editor = document.querySelector(
+        '.ProseMirror, textarea[data-testid="markdown-source"], textarea.editor-source'
+      )
       if (editor instanceof HTMLElement) editor.focus()
     })
-  }
+  }, [completeWelcome])
+
+  useEffect(() => {
+    return registerEscape(startWriting)
+  }, [startWriting])
 
   return (
     <>
+      <button
+        type="button"
+        aria-label={t('welcome.start')}
+        onClick={startWriting}
+        className="fixed inset-0 z-[69] bg-black/25 xl:hidden"
+      />
       <aside
         role="dialog"
-        aria-label={t('welcome.aria')}
+        aria-labelledby="welcome-title"
         data-testid="welcome-panel"
         className="fixed top-3 right-3 bottom-3 z-[70] flex w-[min(470px,calc(100vw-1.5rem))] flex-col overflow-y-auto overscroll-contain rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl sm:p-8 dark:border-zinc-800 dark:bg-[#1c1c20]"
       >
@@ -130,6 +138,14 @@ export default function WelcomeScreen() {
                 </button>
               </span>
             ))}
+            <span aria-hidden="true">·</span>
+            <a href="/privacy" className="transition-colors hover:text-zinc-900 dark:hover:text-zinc-100">
+              {t('welcome.privacy')}
+            </a>
+            <span aria-hidden="true">·</span>
+            <a href="/terms" className="transition-colors hover:text-zinc-900 dark:hover:text-zinc-100">
+              {t('welcome.terms')}
+            </a>
           </nav>
           <div className="flex items-center gap-3">
             <button

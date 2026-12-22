@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import clsx from 'clsx'
 import { useStore } from '../store/useStore'
@@ -11,7 +11,7 @@ import {
 import { LANGUAGES, useT } from '../lib/i18n'
 
 const rowClass =
-  'flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800/60'
+  'flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 focus:bg-zinc-100 focus:outline-none dark:text-zinc-100 dark:hover:bg-zinc-800/60 dark:focus:bg-zinc-800/60'
 
 function Separator() {
   return <div className="my-1 h-px bg-zinc-100 dark:bg-zinc-800" aria-hidden />
@@ -70,6 +70,28 @@ export default function MoreMenu({ onClose, onOpenShortcuts }) {
   const language = useStore((s) => s.language)
   const setLanguage = useStore((s) => s.setLanguage)
   const [submenu, setSubmenu] = useState(null)
+  const menuRef = useRef(null)
+
+  useEffect(() => {
+    const first = menuRef.current?.querySelector('[role^="menuitem"]:not([disabled])')
+    if (first instanceof HTMLElement) first.focus()
+  }, [])
+
+  const handleMenuKeyDown = (e) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+    const items = Array.from(
+      menuRef.current?.querySelectorAll('[role^="menuitem"]:not([disabled])') || []
+    )
+    if (items.length === 0) return
+    e.preventDefault()
+    const current = items.indexOf(document.activeElement)
+    let next = 0
+    if (e.key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % items.length
+    else if (e.key === 'ArrowUp') next = current <= 0 ? items.length - 1 : current - 1
+    else if (e.key === 'Home') next = 0
+    else if (e.key === 'End') next = items.length - 1
+    items[next]?.focus()
+  }
 
   const markdownMode = editorMode === 'markdown'
   const shownTypeface = markdownMode ? 'mono' : typeface
@@ -115,15 +137,20 @@ export default function MoreMenu({ onClose, onOpenShortcuts }) {
 
   return (
     <div
+      ref={menuRef}
       role="menu"
       aria-label={t('settings.title')}
+      onKeyDown={handleMenuKeyDown}
       className="absolute right-0 top-full z-50 mt-2 max-h-[calc(100dvh-4rem)] w-[230px] overflow-y-auto overscroll-contain rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
     >
       <button
         type="button"
         role="menuitemcheckbox"
         aria-checked={markdownMode}
-        onClick={toggleEditorMode}
+        onClick={() => {
+          if (!markdownMode && submenu === 'typeface') setSubmenu(null)
+          toggleEditorMode()
+        }}
         className={rowClass}
       >
         <span className="flex-1 text-left">{t('settings.markdownMode')}</span>
@@ -133,20 +160,19 @@ export default function MoreMenu({ onClose, onOpenShortcuts }) {
       <Separator />
 
       {Object.entries(submenus).map(([key, item]) => {
-        const expanded = submenu === key
+        const expanded = submenu === key && !item.disabled
         return (
           <div key={key}>
             <button
               type="button"
               role="menuitem"
-              aria-haspopup="menu"
               aria-expanded={expanded}
               disabled={item.disabled}
               onClick={() => setSubmenu(expanded ? null : key)}
               className={clsx(rowClass, item.disabled && 'pointer-events-none opacity-50')}
             >
               <span className="flex-1 text-left">{item.label}</span>
-              <span className="text-sm font-normal text-zinc-400 dark:text-zinc-500">
+              <span className="text-sm font-normal text-zinc-500 dark:text-zinc-400">
                 {item.value}
               </span>
             </button>
@@ -166,7 +192,7 @@ export default function MoreMenu({ onClose, onOpenShortcuts }) {
                       aria-checked={selected}
                       onClick={() => item.onSelect(option.id)}
                       className={clsx(
-                        'flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-sm',
+                        'flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-sm focus:bg-zinc-200/60 focus:outline-none dark:focus:bg-zinc-700/60',
                         selected
                           ? 'text-zinc-900 dark:text-zinc-100'
                           : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
